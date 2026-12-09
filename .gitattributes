@@ -11,6 +11,8 @@
 *.css  text eol=lf
 *.yml  text eol=lf
 *.sh   text eol=lf
+.gitattributes text eol=lf
+.gitignore     text eol=lf
 
 # 二进制资产不做换行转换
 *.png  binary
