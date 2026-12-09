@@ -1,0 +1,3791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星布谷地 · 种植布局器 — 界面原型</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f4f2ec; --panel:#fffdf8; --line:#e6e1d4; --line-2:#d8d2c2;
+  --ink:#2f2c26; --sub:#8b8577; --sub-2:#a8a294;
+  --green:#6b9a5a; --green-soft:#eff5e9; --green-line:#bfd7ac;
+  --amber:#c08430; --amber-soft:#fdf4e4;
+  --red:#c05245; --red-soft:#fbeeeb;
+  --purple:#8a6bb0; --purple-soft:#f2edf8;
+  --gold:#c39a34;
+}
+html,body{height:100%}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  background:var(--bg);color:var(--ink);font-size:13px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* ---------- titlebar ---------- */
+.titlebar{
+  height:52px;flex:0 0 52px;display:flex;align-items:center;gap:14px;
+  padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line);
+}
+.logo{
+  width:26px;height:26px;border-radius:8px;background:var(--green);
+  display:grid;place-items:center;color:#fff;font-size:13px;font-weight:500;flex:0 0 auto;
+}
+.brand{font-size:13px;font-weight:500;letter-spacing:.2px;white-space:nowrap}
+.brand em{font-style:normal;color:var(--sub);font-weight:400;margin-left:7px;font-size:11px}
+.ver{
+  font-size:10px;color:var(--sub);border:1px solid var(--line-2);
+  border-radius:20px;padding:1px 8px;background:#fff;white-space:nowrap;
+}
+.tb-doc{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--sub);margin-left:6px}
+.tb-doc b{font-weight:500;color:var(--ink)}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--green)}
+.budget-pill{
+  margin-left:auto;display:flex;align-items:center;gap:9px;padding:5px 12px;border-radius:20px;
+  background:var(--amber-soft);border:1px solid #ecd7b2;transition:.15s;
+}
+.budget-pill span{font-size:11px;color:var(--amber);font-weight:500;white-space:nowrap}
+.budget-pill em{font-style:normal;font-size:9.5px;color:var(--sub-2);white-space:nowrap}
+.budget-pill.ok em{color:#93b07f}
+.budget-pill .bar{width:70px;height:4px;border-radius:4px;background:#f0e2c8;overflow:hidden}
+.budget-pill .bar i{display:block;height:100%;width:100%;background:var(--amber);border-radius:4px;transition:width .2s}
+.budget-pill.ok{background:var(--green-soft);border-color:var(--green-line)}
+.budget-pill.ok span{color:var(--green)}
+.budget-pill.ok .bar{background:#dfeacf}
+.budget-pill.ok .bar i{background:var(--green)}
+
+/* 耕地上限：玩家自填，超出只警告不阻止 */
+.limit-set{
+  display:flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:20px;
+  border:1px solid var(--line-2);background:#fff;white-space:nowrap;
+}
+.limit-set span{font-size:10px;color:var(--sub)}
+.limit-set input{
+  width:38px;height:20px;border:none;background:transparent;text-align:center;
+  font-family:inherit;font-size:12px;font-weight:500;color:var(--ink);outline:none;
+  -moz-appearance:textfield;
+}
+.limit-set input::-webkit-outer-spin-button,
+.limit-set input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.limit-set em{font-style:normal;font-size:10px;color:var(--sub-2)}
+.limit-set:focus-within{border-color:var(--green);box-shadow:0 0 0 3px rgba(47,74,36,.08)}
+.limit-set.over{border-color:#e2b98a;background:var(--amber-soft)}
+.limit-set.over span{color:var(--amber)}
+.btn{
+  height:30px;padding:0 14px;border-radius:8px;border:1px solid var(--line-2);
+  background:#fff;color:var(--ink);font-size:12px;font-family:inherit;cursor:pointer;transition:.12s;
+  white-space:nowrap;
+}
+.btn:hover{background:#faf8f3;border-color:#c2bba8}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.primary:hover{background:#5f8b4f}
+/* 撤销 / 重做：图标按钮，禁用态压暗 */
+.btn.ico{width:30px;padding:0;display:grid;place-items:center;color:var(--sub)}
+.btn.ico:hover{color:var(--ink)}
+.btn.ico:disabled{opacity:.32;cursor:default;background:#fff;border-color:var(--line-2)}
+.btn.ico svg{display:block}
+.save-tx{font-size:11px;color:var(--sub);transition:color .15s}
+.save-tx.dirty{color:var(--amber)}
+.tb-doc .dot.off{background:var(--line-2)}
+.hist{display:flex;gap:4px;margin-left:2px}
+
+/* ---------- body ---------- */
+.body{flex:1;display:flex;min-height:0}
+
+/* ---------- left ---------- */
+.left{
+  width:236px;flex:0 0 236px;background:var(--panel);border-right:1px solid var(--line);
+  overflow-y:auto;padding:14px 12px 24px;
+}
+.sec{margin-bottom:20px}
+.sec-h{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:var(--sub);letter-spacing:.6px;margin-bottom:9px;padding:0 2px;
+}
+.sec-h i{font-style:normal;color:var(--sub-2);font-size:10px}
+.tools{display:flex;gap:6px}
+.tool{
+  flex:1;height:32px;border-radius:8px;border:1px solid var(--line);
+  background:#fff;display:grid;place-items:center;cursor:pointer;font-size:11px;color:var(--sub);
+  transition:.12s;
+}
+.tool:hover{border-color:var(--line-2);color:var(--ink)}
+.tool.on{background:var(--green-soft);border-color:var(--green-line);color:var(--green);font-weight:500}
+
+/* 标记形态三档：丰硕走金、奇异走紫，和画布上格子的金框紫框一一对应 */
+.mkseg{display:flex;gap:5px;margin-top:8px}
+.mkseg button{
+  flex:1;height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;
+  font-family:inherit;font-size:11px;color:var(--sub);cursor:pointer;transition:.12s;
+}
+.mkseg button:hover{border-color:var(--line-2);color:var(--ink)}
+.mkseg button.on[data-mark="big"]{background:#f7edd8;border-color:#d8bd84;color:#7a5a1e;font-weight:500}
+.mkseg button.on[data-mark="odd"]{background:#efe9f5;border-color:#bfaed6;color:#5a4a72;font-weight:500}
+.mkseg button.on[data-mark="normal"]{background:var(--green-soft);border-color:var(--green-line);color:var(--green);font-weight:500}
+/* 花田不出丰硕/奇异，标记工具在那儿没有意义 */
+.s-flower .tool[data-tool="mark"]{display:none}
+
+.crops{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.crop{
+  aspect-ratio:1;border-radius:8px;border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  cursor:pointer;background:#fff;transition:.12s;
+}
+.crop:hover{border-color:var(--line-2);transform:translateY(-1px)}
+.crop.on{border-color:var(--green);box-shadow:0 0 0 2px var(--green-soft)}
+.crop .sw{width:13px;height:13px;border-radius:4px}
+.crop .nm{font-size:9px;color:var(--sub);letter-spacing:-.2px}
+.crop.on .nm{color:var(--green);font-weight:500}
+.grp-label{font-size:10px;color:var(--sub-2);margin:9px 2px 5px}
+
+.lib{display:flex;flex-direction:column;gap:6px}
+.lib-item{
+  display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:9px;
+  border:1px solid var(--line);background:#fff;cursor:grab;transition:.12s;
+}
+.lib-item:hover{border-color:var(--green-line);background:var(--green-soft)}
+.lib-item .ic{
+  width:26px;height:26px;border-radius:7px;flex:0 0 auto;
+  border:1px dashed var(--line-2);
+  background:repeating-linear-gradient(45deg,#faf8f3,#faf8f3 3px,#f2efe6 3px,#f2efe6 6px);
+}
+.lib-item .tx{flex:1;min-width:0}
+.lib-item .tx b{display:block;font-size:11px;font-weight:500}
+.lib-item .tx s{display:block;font-size:9.5px;color:var(--sub-2);text-decoration:none}
+
+/* ---------- 我的方案（方案库） ---------- */
+.plans{display:flex;flex-direction:column;gap:5px}
+.plan{
+  display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:9px;
+  border:1px solid var(--line);background:#fff;cursor:pointer;transition:.12s;
+}
+.plan:hover{border-color:var(--green-line);background:var(--green-soft)}
+.plan.on{border-color:var(--green-line);background:var(--green-soft)}
+.plan .tx{flex:1;min-width:0}
+.plan .tx b{display:block;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plan .tx s{display:block;font-size:9.5px;color:var(--sub-2);text-decoration:none}
+.plan .x{
+  flex:0 0 auto;width:16px;height:16px;display:grid;place-items:center;border-radius:5px;
+  font-size:10px;color:var(--sub-2);opacity:0;transition:.12s;
+}
+.plan:hover .x{opacity:1}
+.plan .x:hover{background:#f5e3e0;color:var(--red)}
+.plan .x.arm{opacity:1;background:var(--red);color:#fff;font-size:9px;width:auto;padding:0 5px}
+.plan-empty{
+  font-size:9.5px;color:var(--sub-2);line-height:1.6;padding:8px 9px;
+  border:1px dashed var(--line-2);border-radius:9px;background:#fdfcf8;
+}
+/* 方案保存弹窗：复用 .mask/.modal，输入框撑满一行 */
+#plan-name{
+  width:100%;height:32px;border-radius:8px;border:1px solid var(--line-2);background:#fff;
+  font-family:inherit;font-size:12px;color:var(--ink);padding:0 10px;outline:none;transition:.12s;
+}
+#plan-name:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(47,74,36,.08)}
+.plan-tip{font-size:10px;color:var(--sub-2);line-height:1.65;border-top:1px dashed var(--line);padding-top:10px}
+
+/* ---------- 自动布局 ---------- */
+.gen-card{
+  border:1px solid var(--green-line);border-radius:11px;padding:11px;
+  background:linear-gradient(180deg,#fbfdf8,#f3f7ee);
+}
+.gen-card b{display:block;font-size:11.5px;font-weight:500;margin-bottom:3px}
+.gen-card s{display:block;font-size:9.5px;color:var(--sub);text-decoration:none;line-height:1.5;margin-bottom:9px}
+.gen-btn{
+  width:100%;height:31px;border-radius:8px;border:1px solid var(--green);
+  background:var(--green);color:#fff;font-size:11.5px;font-family:inherit;cursor:pointer;transition:.12s;
+}
+.gen-btn:hover{background:#5f8b4f}
+.gen-undo{display:block;text-align:center;font-size:9.5px;color:var(--sub-2);margin-top:7px;cursor:pointer}
+.gen-undo:hover{color:var(--green)}
+
+/* ---------- 弹窗 ---------- */
+.mask{
+  position:fixed;inset:0;z-index:120;display:none;place-items:center;
+  background:rgba(45,42,35,.34);backdrop-filter:blur(2px);
+}
+.mask.on{display:grid}
+.modal.sm{width:452px}
+.modal{
+  width:544px;max-height:min(86vh,700px);display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:14px;
+  box-shadow:0 20px 54px rgba(38,34,26,.24);overflow:hidden;
+}
+.mh{display:flex;align-items:center;gap:9px;padding:13px 16px;border-bottom:1px solid var(--line)}
+.mh b{font-size:13px;font-weight:500}
+.mh .x{margin-left:auto;width:24px;height:24px;display:grid;place-items:center;
+  border-radius:7px;color:var(--sub);cursor:pointer;font-size:16px;line-height:1}
+.mh .x:hover{background:#f2efe6;color:var(--ink)}
+.mb{flex:1;overflow-y:auto;padding:15px 16px;display:flex;flex-direction:column;gap:14px}
+.mf{display:flex;align-items:center;gap:8px;padding:11px 16px;border-top:1px solid var(--line);background:#fbfaf5}
+.mf .msg{flex:1;font-size:10px;color:var(--sub-2);line-height:1.45}
+.mf .msg.bad{color:var(--red)}
+
+.fld>label{display:block;font-size:10.5px;color:var(--sub);margin-bottom:6px;letter-spacing:.3px}
+.fld>label em{font-style:normal;color:var(--sub-2);margin-left:6px}
+.seg{display:flex;gap:5px}
+.seg button{
+  flex:1;height:29px;border-radius:8px;border:1px solid var(--line);background:#fff;
+  font-family:inherit;font-size:11px;color:var(--sub);cursor:pointer;
+}
+.seg button.on{border-color:var(--green);background:var(--green-soft);color:var(--green);font-weight:500}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.pick{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.pk{
+  height:38px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:.1s;
+}
+.pk:hover{border-color:var(--line-2)}
+.pk .sw{width:10px;height:10px;border-radius:3px}
+.pk .nm{font-size:9px;color:var(--sub);white-space:nowrap}
+.pk.on{border-color:var(--green);box-shadow:0 0 0 2px var(--green-soft)}
+.pk.on .nm{color:var(--green);font-weight:500}
+.pk.dis{opacity:.3;cursor:not-allowed}
+
+/* 奇异田预览：3×3，中心目标 + 外圈 8 格陪种 */
+.odd-pv{display:grid;grid-template-columns:repeat(3,42px);gap:3px;justify-content:center;padding:3px 0 1px}
+.odd-pv .c{
+  height:38px;border-radius:7px;display:grid;place-items:center;
+  font-size:9px;color:#3f3a2e;border:1px solid rgba(45,42,35,.08);
+}
+.odd-pv .c.mid{border-color:var(--green);box-shadow:0 0 0 2px var(--green-soft);font-weight:500}
+.hint{font-size:9.5px;color:var(--sub-2);margin-top:6px;line-height:1.5}
+.hint.bad{color:var(--red)}
+.row2{display:grid;grid-template-columns:104px 1fr;gap:14px}
+.row2 input[type=number]{
+  width:100%;height:30px;border-radius:8px;border:1px solid var(--line-2);background:#fff;
+  font-family:inherit;font-size:12px;color:var(--ink);padding:0 9px;outline:none;
+}
+.row2 input[type=number]:focus{border-color:var(--green)}
+.slider{height:30px;display:flex;align-items:center}
+.slider input{width:100%;accent-color:var(--green)}
+
+.res-num{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.res-num div{border:1px solid var(--line);border-radius:9px;padding:9px 5px;text-align:center;background:#fff}
+.res-num b{display:block;font-size:16px;font-weight:500;letter-spacing:-.4px}
+.res-num s{display:block;font-size:9px;color:var(--sub-2);text-decoration:none;margin-top:2px}
+.res-num .g b{color:var(--green)}
+.res-num .r b{color:var(--red)}
+.prev-wrap{border:1px solid var(--line);border-radius:10px;padding:11px;background:#fbfaf5;overflow:auto;display:flex;justify-content:center}
+.prev{display:grid;gap:2px}
+.prev i{display:block;border-radius:2.5px;background:#fff}
+.cmp{display:flex;flex-direction:column;gap:6px}
+.cmp-row{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--sub)}
+.cmp-row span:first-child{width:76px;flex:0 0 auto}
+.cmp-row .bx{flex:1;height:8px;border-radius:4px;background:#f0ede2;overflow:hidden}
+.cmp-row .bx i{display:block;height:100%;border-radius:4px;background:var(--green-line)}
+.cmp-row.on .bx i{background:var(--green)}
+.cmp-row b{width:38px;text-align:right;font-size:11px;color:var(--ink);font-weight:500}
+
+/* ---------- stage ---------- */
+.stage{
+  flex:1;min-width:0;display:flex;flex-direction:column;
+  background:radial-gradient(circle at 1px 1px,#e3ded1 1px,transparent 0) 0 0/22px 22px,var(--bg);
+}
+.stage-bar{
+  height:38px;flex:0 0 38px;display:flex;align-items:center;gap:8px;
+  padding:0 14px;border-bottom:1px solid var(--line);background:rgba(255,253,248,.75);
+  backdrop-filter:blur(6px);overflow:hidden;
+}
+.chip{
+  padding:2px 9px;border-radius:20px;border:1px solid var(--line);background:#fff;
+  font-size:10.5px;color:var(--sub);white-space:nowrap;transition:.15s;
+}
+.chip.g{background:var(--green-soft);border-color:var(--green-line);color:var(--green)}
+.chip.r{background:var(--red-soft);border-color:#eecdc7;color:var(--red)}
+.chip.y{background:var(--amber-soft);border-color:#ecd7b2;color:var(--amber)}
+.stage-bar .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.tabs{display:flex;gap:3px;background:#f1eee5;padding:3px;border-radius:9px;margin-right:6px}
+.tab{
+  padding:4px 13px;border-radius:7px;font-size:11.5px;color:var(--sub);
+  cursor:pointer;transition:.12s;white-space:nowrap;user-select:none;
+}
+.tab:hover{color:var(--ink)}
+.tab.on{background:#fff;color:var(--ink);font-weight:500;box-shadow:0 1px 2px rgba(60,50,30,.10)}
+body.s-crop [data-scene="flower"]:not(.tab){display:none}
+body.s-flower [data-scene="crop"]:not(.tab){display:none}
+
+.canvas-wrap{flex:1;display:flex;overflow:hidden;padding:14px;position:relative}
+.canvas{position:relative;flex:0 0 auto;margin:auto}
+
+/* 主耕作区：整块画布就是耕地，没有外框 */
+.block.full{
+  background:transparent;border:none;box-shadow:none;border-radius:0;
+  cursor:default;
+}
+/* 规划标记：自动布局 / 模板盖出来的区域，只是虚线框，不挡点击 */
+.zone{
+  position:absolute;border:1px dashed var(--green-line);border-radius:10px;
+  pointer-events:none;z-index:3;
+}
+.zone.gen{border-color:#c9b98a}
+.zone b{
+  position:absolute;left:0;top:-17px;font-size:10px;font-weight:500;color:var(--sub);
+  background:rgba(255,253,248,.9);padding:1px 5px;border-radius:5px;white-space:nowrap;
+}
+.zone.bl b{top:auto;bottom:-17px}
+
+/* blocks */
+.block{
+  position:absolute;border-radius:12px;background:rgba(255,253,248,.92);
+  border:1px solid var(--line);box-shadow:0 1px 3px rgba(60,50,30,.05);
+  cursor:grab;user-select:none;touch-action:none;
+}
+.block.sel{border-color:var(--green);box-shadow:0 0 0 2px var(--green-soft),0 1px 3px rgba(60,50,30,.06)}
+.block.full.sel{box-shadow:none}
+.block.warn{border-color:#e8c98f}
+.block.bad{border-color:#e0a79d}
+.block.overlap{border-color:var(--red);border-style:dashed;background:rgba(251,238,235,.92)}
+.block.dragging{
+  cursor:grabbing;z-index:40;
+  box-shadow:0 10px 28px rgba(60,50,30,.20);
+}
+.block.dragging .cell{pointer-events:none}
+.block.dragging .block-label{opacity:.6}
+
+.block-label{
+  position:absolute;left:0;top:-21px;font-size:10.5px;color:var(--sub);white-space:nowrap;
+  display:flex;align-items:center;gap:5px;pointer-events:none;
+}
+.block-label b{font-weight:500;color:var(--ink);font-size:10.5px}
+.block-label .tp{font-size:9px;padding:0 5px;border-radius:20px;background:#f3f0e8;color:var(--sub-2)}
+
+.grid{position:absolute;left:0;top:0}
+.cell{
+  position:absolute;width:44px;height:44px;border-radius:7px;
+  border:1px solid rgba(90,80,55,.10);cursor:pointer;
+  transition:box-shadow .1s,transform .1s;
+}
+.cell:hover{box-shadow:0 0 0 2px var(--green);z-index:6}
+.cell.empty{background:#fbf9f3;border:1px solid #e2dbc9;box-shadow:inset 0 -2px 0 rgba(180,168,140,.08)}
+/* 果王 2×2 预留位：本身也能点，点下去就改成普通作物 */
+.cell.king-slot{background:#f9edcf;border:1px dashed rgba(180,140,40,.45);cursor:pointer}
+.cell.king-slot:hover{background:#f6e2b4;box-shadow:0 0 0 2px var(--gold);z-index:6}
+/* 落笔反馈：种下瞬间轻微放大 */
+@keyframes cellPop{0%{transform:scale(.72)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+.cell.pop{animation:cellPop .22s ease-out}
+.cell.tree{border-radius:50%;border:1px solid rgba(70,100,50,.30);box-shadow:inset 0 0 0 3px rgba(255,255,255,.55)}
+.cell .seed{
+  position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;
+  border-radius:50%;background:rgba(60,50,30,.15);
+}
+.badge{
+  position:absolute;right:2px;top:2px;font-size:8.5px;line-height:1;font-weight:500;
+  padding:2px 3px;border-radius:4px;
+}
+.badge.big{background:#fbf0d2;color:#96700f}
+.badge.odd{background:var(--purple-soft);color:var(--purple)}
+.cell.qbig{box-shadow:inset 0 0 0 2px rgba(196,154,52,.55)}
+.cell.qodd{box-shadow:inset 0 0 0 2px rgba(138,107,176,.5)}
+.cell.empty{cursor:crosshair}
+.cell.empty:hover{background:var(--green-soft);border-color:var(--green-line)}
+body.tool-brush .cell{cursor:pointer}
+body.tool-eraser .cell{cursor:crosshair}
+/* 选择模式：框选用十字，框住以后按住就是搬 */
+body.tool-select .cell{cursor:crosshair}
+body.tool-select .cell:hover{box-shadow:none}
+body.tool-select .block.full{cursor:crosshair}
+body.selhint.tool-select .cell{cursor:move}
+body.selgrab.tool-select .cell{cursor:grabbing}
+
+/* 余量提示 */
+.remain{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;
+  padding:6px 9px;border:1px dashed var(--line-2);border-radius:8px;font-size:10px;color:var(--sub);
+}
+.remain b{font-size:12.5px;font-weight:500;color:var(--green)}
+.remain.over{border-color:#e2b98a;border-style:solid;background:var(--amber-soft)}
+.remain.over b{color:var(--amber)}
+
+/* 作物统计 */
+.stat-row{
+  display:grid;grid-template-columns:10px 1fr 32px 32px;align-items:center;gap:6px;
+  font-size:11px;padding:4px 0;border-bottom:1px dashed #f0ece1;
+}
+.stat-row:last-child{border-bottom:0}
+.stat-row .sw{width:9px;height:9px;border-radius:3px}
+.stat-row .ct{text-align:right;font-weight:500}
+.stat-row .pc{text-align:right;color:var(--sub-2);font-size:9.5px}
+.stat-row.main .nm{color:var(--green);font-weight:500}
+.stat-row .tg{font-size:9px;color:var(--sub-2);margin-left:3px}
+.stat-empty{font-size:10.5px;color:var(--sub-2);padding:6px 0}
+.stat-total{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-size:10.5px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line);color:var(--sub);
+}
+.stat-total b{font-size:12px;font-weight:500;color:var(--ink)}
+
+.king{
+  position:absolute;border-radius:9px;background:#f6e2b4;border:2px solid var(--gold);
+  display:grid;place-items:center;box-shadow:0 2px 7px rgba(180,140,40,.2);z-index:4;
+  pointer-events:none;
+}
+.king span{font-size:12px;font-weight:500;color:#8a6a12;letter-spacing:1px}
+.king:after{content:"";position:absolute;inset:4px;border-radius:5px;border:1px dashed rgba(160,120,30,.35)}
+
+/* 轻提示 */
+#toast{
+  position:fixed;left:50%;bottom:46px;transform:translate(-50%,8px);
+  background:rgba(46,42,34,.92);color:#fff;font-size:12px;
+  padding:8px 14px;border-radius:20px;pointer-events:none;z-index:200;
+  opacity:0;transition:.18s;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* 拖动落点预览 */
+.ghost{
+  position:absolute;border:2px dashed var(--green);border-radius:12px;
+  background:rgba(107,154,90,.09);pointer-events:none;z-index:20;
+  opacity:0;transition:opacity .12s;
+}
+.ghost.on{opacity:1}
+.ghost.bad{border-color:var(--red);background:rgba(192,82,69,.08)}
+.ghost .gco{
+  position:absolute;right:-6px;bottom:-20px;font-size:9.5px;color:var(--green);
+  background:#fff;border:1px solid var(--green-line);border-radius:20px;padding:1px 7px;
+  white-space:nowrap;
+}
+.ghost.bad .gco{color:var(--red);border-color:#eecdc7;background:var(--red-soft)}
+.ghost .gco.top{bottom:auto;top:-20px}
+
+/* 选区框：框住一片作物后可以整体搬走 */
+.selbox{
+  position:absolute;border:2px dashed var(--green);border-radius:10px;
+  background:rgba(107,154,90,.10);pointer-events:none;z-index:9;
+  opacity:0;
+}
+.selbox.on{opacity:1}
+.selbox.dim{opacity:.4}
+.selbox b{
+  position:absolute;left:-2px;top:-19px;font-size:10px;font-weight:500;color:var(--green);
+  background:#fff;border:1px solid var(--green-line);border-radius:20px;padding:1px 7px;
+  white-space:nowrap;
+}
+.selbox b em{font-style:normal;font-weight:400;color:var(--sub-2);margin-left:4px}
+
+/* 选区操作条：缩成一个小胶囊，固定在选区框右上角内部，不吃邻居的格子 */
+.selbar{
+  position:absolute;z-index:12;display:none;transform:translate(-100%,0);
+  align-items:center;gap:3px;
+  padding:2px;border-radius:7px;background:#fff;
+  border:1px solid var(--line-2);box-shadow:0 2px 7px rgba(60,50,30,.14);
+}
+.selbar button{
+  height:20px;padding:0 7px;border-radius:5px;font-family:inherit;font-size:10.5px;cursor:pointer;
+  border:1px solid #eecdc7;background:var(--red-soft);color:var(--red);white-space:nowrap;
+  transition:.12s;
+}
+.selbar button:hover{background:#f6e0dc;border-color:#e3b3aa}.selbar button.confirm{background:var(--red);border-color:var(--red);color:#fff}
+.selbar button.confirm:hover{background:#a9463a}
+/* 填充是建设性动作，走绿色；删除仍是红色 */
+.selbar button[data-act="fill"]{
+  border-color:var(--green-line);background:var(--green-soft);color:var(--green);
+}
+.selbar button[data-act="fill"]:hover{background:#e4efe0;border-color:#b9d0ae}
+/* 打标也是建设性动作，配色跟画布上的金框紫框对齐 */
+.selbar button[data-act="mk"]{padding:0 6px;border-color:#d8bd84;background:#f7edd8;color:#7a5a1e}
+.selbar button[data-act="mk"]:hover{background:#f3e6c9;border-color:#c9aa6e}
+.selbar button[data-act="mk"][data-q="odd"]{border-color:#bfaed6;background:#efe9f5;color:#5a4a72}
+.selbar button[data-act="mk"][data-q="odd"]:hover{background:#e7dff1;border-color:#ab97c8}
+/* 空选区时给一个「不填充」的退出口 */
+.selbar button[data-act="close"]{
+  width:18px;padding:0;border-color:var(--line-2);background:#fff;color:var(--sub-2);
+  font-size:10px;line-height:1;
+}
+.selbar button[data-act="close"]:hover{background:var(--bg);color:var(--ink)}
+
+/* 作物选择面板：点「填充」弹出，选一个品种就把选区里的空格种满 */
+.fillpop{
+  position:absolute;z-index:14;display:none;padding:7px 8px 8px;
+  border-radius:10px;background:#fff;border:1px solid var(--line-2);
+  box-shadow:0 6px 18px rgba(60,50,30,.16);
+}
+.fillpop.on{display:block}
+.fillpop .fp-h{font-size:10px;color:var(--sub-2);margin:0 0 6px 1px}
+.fillpop .fp-h i{font-style:normal;color:var(--green);margin-left:5px}
+.fillpop .fp-grid{display:grid;grid-template-columns:repeat(5,54px);gap:3px}
+.fillpop .fp-i{
+  display:flex;align-items:center;gap:4px;padding:3px 4px;border-radius:6px;
+  border:1px solid transparent;cursor:pointer;font-size:10px;color:var(--sub);
+  white-space:nowrap;
+}
+.fillpop .fp-i:hover{background:var(--bg);border-color:var(--line)}
+.fillpop .fp-i.on{background:var(--green-soft);border-color:var(--green-line);color:var(--green)}
+.fillpop .fp-i .sw{width:11px;height:11px;border-radius:3px;flex:none}
+
+.flash{animation:fl .9s ease-out 2}
+@keyframes fl{
+  0%,100%{box-shadow:0 0 0 0 rgba(192,82,69,0)}
+  30%{box-shadow:0 0 0 3px rgba(192,82,69,.8)}
+}
+
+.legend{
+  display:flex;gap:14px;padding:8px 16px 14px;font-size:10.5px;color:var(--sub);flex-wrap:wrap;
+}
+.legend div{display:flex;align-items:center;gap:5px}
+.legend .k{width:10px;height:10px;border-radius:3px;border:1px solid rgba(90,80,55,.14)}
+.legend .k.gold{background:#f6e2b4;border-color:var(--gold)}
+.legend .k.ring{background:#fff;box-shadow:inset 0 0 0 2px rgba(196,154,52,.55)}
+
+/* ---------- right ---------- */
+.right{
+  width:300px;flex:0 0 300px;background:var(--panel);border-left:1px solid var(--line);
+  overflow-y:auto;padding:14px 14px 28px;
+}
+.card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;margin-bottom:12px}
+.card-h{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:var(--sub);letter-spacing:.5px;margin-bottom:10px;
+}
+.card-h .lk{color:var(--green);cursor:pointer;font-size:10.5px;letter-spacing:0}
+
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.m{border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:#fdfcf8}
+.m .v{font-size:19px;font-weight:500;line-height:1.15;letter-spacing:-.3px}
+.m .v small{font-size:10px;font-weight:400;color:var(--sub);margin-left:1px}
+.m .l{font-size:10px;color:var(--sub);margin-top:2px}
+.m.est .v{color:var(--green)}
+.m.bad .v{color:var(--red)}
+.m.free{background:var(--green-soft);border-color:var(--green-line)}
+.m.free .v{color:var(--green)}
+.m.free .l{color:#7c9a68}
+
+.kv{display:flex;justify-content:space-between;font-size:11.5px;padding:5px 0;border-bottom:1px dashed #f0ece1}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--sub)}
+.kv b{font-weight:500}
+
+.vios{display:flex;flex-direction:column;gap:7px}
+.vio{
+  display:flex;gap:8px;padding:8px 9px;border-radius:9px;cursor:pointer;
+  border:1px solid transparent;transition:.12s;
+}
+.vio:hover{border-color:var(--line)}
+.vio .bar{width:2px;border-radius:2px;flex:0 0 2px}
+.vio.r{background:var(--red-soft);border-color:#f1dbd6}
+.vio.r .bar{background:var(--red)}
+.vio.y{background:var(--amber-soft);border-color:#f0e0c4}
+.vio.y .bar{background:var(--amber)}
+.vio .tx b{display:block;font-size:11px;font-weight:500;margin-bottom:1px}
+.vio .tx s{font-size:10px;color:var(--sub);text-decoration:none;display:block;line-height:1.45}
+.vio .tx em{font-style:normal;color:var(--red);font-weight:500}
+.vio-ok{
+  display:flex;align-items:center;gap:7px;font-size:11px;color:var(--green);
+  background:var(--green-soft);border:1px solid var(--green-line);border-radius:9px;padding:9px 10px;
+}
+.vio-ok i{width:6px;height:6px;border-radius:50%;background:var(--green);flex:0 0 auto}
+
+.slider-row{display:flex;align-items:center;justify-content:space-between;font-size:11px;margin:9px 0 3px}
+.slider-row span{color:var(--sub)}
+.slider-row b{font-weight:500}
+.track{height:4px;border-radius:4px;background:#f0ece1;position:relative}
+.track i{position:absolute;left:0;top:0;height:100%;border-radius:4px;background:var(--green-line)}
+.track u{position:absolute;top:-3px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--green)}
+.note{
+  font-size:10px;color:var(--sub-2);line-height:1.65;margin-top:9px;
+  padding-top:9px;border-top:1px dashed #f0ece1;
+}
+
+/* ---------- statusbar ---------- */
+.statusbar{
+  height:28px;flex:0 0 28px;display:flex;align-items:center;gap:14px;padding:0 16px;
+  border-top:1px solid var(--line);background:var(--panel);font-size:10.5px;color:var(--sub-2);
+}
+.statusbar .r{margin-left:auto;display:flex;gap:14px;align-items:center}
+.statusbar kbd{
+  font-family:inherit;font-size:9.5px;border:1px solid var(--line-2);border-radius:4px;
+  padding:0 4px;background:#fff;color:var(--sub);
+}
+
+/* tooltip */
+.tip{
+  position:fixed;z-index:99;pointer-events:none;opacity:0;transform:translateY(3px);
+  transition:opacity .1s,transform .1s;background:#fffdf8;border:1px solid var(--line-2);
+  border-radius:10px;padding:9px 11px;box-shadow:0 6px 18px rgba(50,40,20,.13);min-width:162px;
+}
+.tip.on{opacity:1;transform:translateY(0)}
+.tip .h{font-size:11px;font-weight:500;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.tip .h i{width:8px;height:8px;border-radius:3px}
+.tip .row{display:flex;justify-content:space-between;font-size:10.5px;color:var(--sub);padding:1.5px 0}
+.tip .row b{color:var(--ink);font-weight:500}
+.tip .fx{margin-top:7px;padding-top:6px;border-top:1px dashed #f0ece1;font-size:9.5px;color:var(--sub-2)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="titlebar">
+    <div class="logo">谷</div>
+    <div class="brand">星布谷地 · 种植布局器<em>布局方案</em></div>
+    <div class="ver">界面原型 v0.14</div>
+    <div class="tb-doc"><span class="dot" id="doc-dot"></span><b id="doc-name">作物耕作区</b><span class="save-tx" id="save-tx">· 新画布</span></div>
+    <div class="budget-pill" id="budget">
+      <span id="budget-tx">耕地 0 / 55</span>
+      <em id="budget-sub">作物 0 + 花卉 0</em>
+      <div class="bar"><i id="budget-bar"></i></div>
+    </div>
+    <div class="limit-set" id="limit-set" title="你的耕地总量，按自己进度填。超出只提示，不会阻止布局。">
+      <span>耕地上限</span>
+      <input id="limit-in" type="number" min="1" max="200" step="1" value="55">
+      <em>格</em>
+    </div>
+    <div class="hist">
+      <button class="btn ico" id="undo-btn" title="撤销（Ctrl+Z）" disabled>
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 3.4 2.4 6.6l3.2 3.2"/><path d="M2.4 6.6h6.8a3.6 3.6 0 0 1 0 7.2H5.8"/></svg>
+      </button>
+      <button class="btn ico" id="redo-btn" title="重做（Ctrl+Shift+Z）" disabled>
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 3.4l3.2 3.2-3.2 3.2"/><path d="M13.6 6.6H6.8a3.6 3.6 0 0 0 0 7.2h3.4"/></svg>
+      </button>
+    </div>
+    <button class="btn" id="export-btn">导出图</button>
+    <button class="btn primary" id="saveas-btn" title="把整幅画布另存为一套方案（Ctrl+S）· 改动本身会自动保存">另存为方案</button>
+  </header>
+
+  <div class="body">
+
+    <aside class="left">
+      <div class="sec">
+        <div class="sec-h">工具<i>快捷键 1-4</i></div>
+        <div class="tools">
+          <div class="tool on" data-tool="brush">画笔</div>
+          <div class="tool" data-tool="eraser">橡皮</div>
+          <div class="tool" data-tool="select">选择</div>
+          <div class="tool" data-tool="mark">标记</div>
+        </div>
+        <div id="mk-row" style="display:none">
+          <div class="mkseg">
+            <button data-mark="big" class="on">丰硕</button>
+            <button data-mark="odd">奇异</button>
+            <button data-mark="normal">普通</button>
+          </div>
+          <div class="note" style="margin-top:7px;padding-top:7px">
+            先种下作物，再用标记指定形态：点一格就按当前档打标，同一形态再点一次回到普通。
+            想整片刷，用「选择」框住后在右上角操作条点 丰 / 异；拿画笔重种一格也能清掉标记。
+          </div>
+        </div>
+        <div class="note" id="sel-note" style="display:none;margin-top:7px;padding-top:7px">
+          在画布上拖出一个矩形选区：框住作物就按住选区内部整块拖动，
+          点选区右上角的「删除」或按 Delete 可清掉这片作物（删除需点两下确认）。
+          框住一片空地时，选区的右上角会给出「填充」——选一个品种就把这片种满，不想种按 ✕ 或 Esc 取消。
+          目标区域只要有一格已有作物就会拦下并给出警告。
+        </div>
+      </div>
+
+      <div class="sec" data-scene="crop">
+        <div class="sec-h">作物调色板</div>
+        <div class="grp-label">一日熟 · 12 碎钱</div>
+        <div class="crops" id="pal-1"></div>
+        <div class="grp-label">两日熟 · 三茬 · 24 碎钱</div>
+        <div class="crops" id="pal-2"></div>
+      </div>
+
+      <div class="sec" data-scene="crop">
+        <div class="sec-h">自动布局<i>奇异</i></div>
+        <div class="gen-card">
+          <b>算出最优奇异布局</b>
+          <s>选目标作物与陪种，自动搜索株数与邻域都最优的排布，直接铺到画布。</s>
+          <button class="gen-btn" id="gen-open">生成最优布局</button>
+          <div class="remain" id="gen-remain"><span>剩余可自由分配</span><b>0 格</b></div>
+          <span class="gen-undo" id="gen-undo" style="display:none">恢复上一版布局</span>
+        </div>
+      </div>
+
+      <div class="sec" data-scene="flower">
+        <div class="sec-h">花卉调色板</div>
+        <div class="grp-label">同种相邻 · 四周留空 · 每日浇水</div>
+        <div class="crops" id="pal-3"></div>
+        <div class="note" style="margin-top:10px">花卉只走杂交判定，不出丰硕/奇异。幼苗不参与，花苞与开花才判定。</div>
+      </div>
+
+      <div class="sec" data-scene="crop">
+        <div class="sec-h">地块模板<i>点一下盖到空地</i></div>
+        <div class="lib" id="lib-crop">
+          <div class="lib-item" data-add="丰硕田" data-cols="3" data-rows="3"><div class="ic"></div><div class="tx"><b>丰硕田</b><s>3×3 · 同种密植</s></div></div>
+          <div class="lib-item" data-add="奇异田" data-cols="3" data-rows="3"><div class="ic"></div><div class="tx"><b>奇异田</b><s>3×3 · 中心目标 + 8 格陪种</s></div></div>
+        </div>
+      </div>
+
+      <div class="sec" data-scene="flower">
+        <div class="sec-h">花卉模板<i>点一下盖到空地</i></div>
+        <div class="lib">
+          <div class="lib-item"><div class="ic"></div><div class="tx"><b>挖角自交单元</b><s>3×3 · 缺一角 · 可横向复制</s></div></div>
+          <div class="lib-item"><div class="ic"></div><div class="tx"><b>异色等量花田</b><s>4×2 · 1-2-1-2 交错</s></div></div>
+          <div class="lib-item"><div class="ic"></div><div class="tx"><b>异色悬殊花田</b><s>3×3 · 少色居中 · 挖角</s></div></div>
+        </div>
+      </div>
+
+      <div class="sec" style="margin-bottom:0">
+        <div class="sec-h">我的方案<i id="plan-count">0 个</i></div>
+        <div class="plans" id="plan-list"></div>
+        <div class="note" style="margin-top:7px">
+          方案存的是整块画布：作物 + 花田 + 虚线标记。顶栏「另存为方案」存一套，点条目整块还原，前一步仍可用 Ctrl+Z 退回。
+        </div>
+      </div>
+
+    </aside>
+
+    <main class="stage">
+      <div class="stage-bar">
+        <div class="tabs">
+          <div class="tab on" data-scene="crop">作物田</div>
+          <div class="tab" data-scene="flower">花田</div>
+        </div>
+        <span class="chip g" id="chip-cells">0 格已规划</span>
+        <span class="chip" id="chip-poll">0 格未开垦</span>
+        <span class="chip y" id="chip-over">预算正常</span>
+        <span class="chip" id="chip-tool" style="margin-left:4px">画笔 · 番茄</span>
+        <div class="right">
+          <span class="chip" id="chip-span">画布 0 × 0</span>
+          <span class="chip" id="fit-btn" style="pointer-events:none;opacity:.75">铺满画布</span>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <div class="canvas" id="canvas"></div>
+      </div>
+
+      <div class="legend" data-scene="crop">
+        <span id="legend-crop" style="display:contents"></span>
+        <div><span class="k ring"></span>丰硕</div>
+        <div><span class="k" style="background:var(--purple-soft)"></span>奇异</div>
+        <div><span class="k gold"></span>果王</div>
+      </div>
+
+      <div class="legend" data-scene="flower">
+        <div><span class="k" style="background:#efe9d9"></span>雏菊</div>
+        <div><span class="k" style="background:#e8d187"></span>向日葵</div>
+        <div><span class="k" style="background:#d9a8bb"></span>月季</div>
+        <div><span class="k" style="background:#faf8f2;border-style:dashed"></span>空地（留空必需）</div>
+        <div><span class="k ring"></span>可杂交</div>
+      </div>
+    </main>
+
+    <aside class="right">
+      <div class="card">
+        <div class="card-h">布局总览<span class="lk">重新计算</span></div>
+
+        <div class="metrics" data-scene="crop">
+          <div class="m est" title="周围 8 格（含斜向）里同品种 ≥5 株的株数占比"><div class="v" data-metric="bigRate">0<small>%</small></div><div class="l">丰硕达标</div></div>
+          <div class="m est" title="周围 8 格里异类作物种类 ≥3 的株数占比"><div class="v" data-metric="oddRate">0<small>%</small></div><div class="l">奇异达标</div></div>
+          <div class="m"><div class="v" data-metric="kingWin">0</div><div class="l">果王窗口</div></div>
+          <div class="m"><div class="v" data-metric="poll">0</div><div class="l">未开垦格</div></div>
+          <div class="m"><div class="v" data-metric="sceneCells">0</div><div class="l">作物田格数</div></div>
+          <div class="m"><div class="v" data-metric="cropCells">0<small>/55</small></div><div class="l">耕地占用</div></div>
+        </div>
+
+        <div class="metrics" data-scene="flower">
+          <div class="m est"><div class="v" data-metric="pairs">0</div><div class="l">花田配对</div></div>
+          <div class="m est"><div class="v" data-metric="emptyRate">0<small>%</small></div><div class="l">留空率</div></div>
+          <div class="m bad"><div class="v" data-metric="choked">0</div><div class="l">围死株</div></div>
+          <div class="m"><div class="v" data-metric="poll">0</div><div class="l">未开垦格</div></div>
+          <div class="m"><div class="v" data-metric="sceneCells">0</div><div class="l">花田格数</div></div>
+          <div class="m free"><div class="v" data-metric="flowerCells">0</div><div class="l">不占耕地</div></div>
+        </div>
+
+        <div class="note" data-scene="crop"><b>丰硕达标</b> = 周围 8 格里同品种 ≥5 株的株数占比；<b>奇异达标</b> = 周围 8 格里<b>至少存在 1 种异类</b>作物的株数占比（1 种就够判定，种类越多出货概率越高）。两者都是「够不够判定条件」的比例，不等于出货率——真正出货还要乘基础权重与肥料加成。概率为引擎估算值，官方未公布具体权重。</div>
+        <div class="note" data-scene="flower">花田配对 = 相邻同品种花的对数，每对每天提供一次杂交判定。围死株 = 周围 8 格全是植株、一点空地都没有的花株。</div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">画布概览<span class="lk">整块可种</span></div>
+        <div class="kv"><span>名称</span><b id="blk-name">作物耕作区</b></div>
+        <div class="kv"><span>类型</span><b id="blk-type">耕作区</b></div>
+        <div class="kv"><span>尺寸</span><b id="blk-size">—</b></div>
+        <div class="kv"><span>作物</span><b id="blk-crop">—</b></div>
+        <div class="kv"><span>区块达标</span><b style="color:var(--green)" id="blk-score">0</b></div>
+        <div class="note" id="blk-note"></div>
+      </div>
+
+      <div class="card" data-scene="crop">
+        <div class="card-h">作物统计</div>
+        <div class="stat" id="stat-list"></div>
+        <div class="stat-total"><span id="stat-sub">合计</span><b id="stat-total">0 株</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">需要处理<span class="lk" id="vio-count">全部 3 项</span></div>
+        <div class="vios" id="vios"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">参数校准<span class="lk">非官方数据</span></div>
+        <div class="slider-row"><span>丰硕基础权重</span><b>0.45</b></div>
+        <div class="track"><i style="width:45%"></i><u style="left:45%"></u></div>
+        <div class="slider-row"><span>奇异基础权重</span><b>0.40</b></div>
+        <div class="track"><i style="width:40%"></i><u style="left:40%"></u></div>
+        <div class="slider-row"><span>果王触发权重</span><b>0.30</b></div>
+        <div class="track"><i style="width:30%"></i><u style="left:30%"></u></div>
+        <div class="note">建议用连续几天的实际出货数反推。你观察到的出货率比任何攻略都准。</div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar">
+    <span>左侧选作物，点画布任意格子种下</span>
+    <span>选中画笔后点格子即可种植，橡皮清除</span>
+    <span>点击右侧问题条目可定位</span>
+    <div class="r">
+      <span>界面原型 v0.14 · 概率权重为可调示意值，非官方数据</span>
+      <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> 重做 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 另存为方案 · 改动自动保存</span>
+    </div>
+  </footer>
+</div>
+
+<div class="tip" id="tip"></div>
+
+<div class="mask" id="pmask">
+  <div class="modal sm">
+    <div class="mh"><b id="p-title">奇异田 · 中心目标 + 四周陪种</b><span class="x" id="p-x">×</span></div>
+    <div class="mb" id="p-body"></div>
+    <div class="mf">
+      <span class="msg" id="p-msg"></span>
+      <button class="btn" id="p-cancel">取消</button>
+      <button class="btn primary" id="p-ok">盖上画布</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="plmask">
+  <div class="modal sm">
+    <div class="mh"><b>保存为方案</b><span class="x" id="pl-x">×</span></div>
+    <div class="mb">
+      <div class="fld">
+        <label>方案名<em>≤18 字，默认按已有数量编号</em></label>
+        <input id="plan-name" maxlength="18" placeholder="给这套布局起个名字">
+      </div>
+      <div class="plan-tip">整块画布一起存：作物 + 花田 + 虚线标记 + 耕地上限。存完在左栏「我的方案」里点条目就能整块切回来，切换本身也能 Ctrl+Z 退回。</div>
+    </div>
+    <div class="mf">
+      <span class="msg" id="pl-msg"></span>
+      <button class="btn" id="pl-cancel">取消</button>
+      <button class="btn primary" id="pl-ok">保存方案</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <div class="mh"><b id="m-title">自动生成奇异布局</b><span class="x" id="m-x">×</span></div>
+    <div class="mb" id="m-body"></div>
+    <div class="mf">
+      <span class="msg" id="m-msg"></span>
+      <button class="btn" id="m-cancel">取消</button>
+      <button class="btn" id="m-back" style="display:none">返回调整</button>
+      <button class="btn primary" id="m-run">生成布局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= 常量 ================= */
+const CELL=44, PITCH=48, PAD=2, OX=10, OY=26;
+
+/* 耕地上限：默认 55，玩家可自填并存本地；超限只警告，不阻止 */
+const LIMIT_MIN=1, LIMIT_MAX=200, LIMIT_DEF=55, LIMIT_KEY="xbgd.budget";
+let BUDGET=(()=>{
+  try{ const v=+localStorage.getItem(LIMIT_KEY);
+    if(Number.isFinite(v)&&v>=LIMIT_MIN&&v<=LIMIT_MAX) return Math.round(v);
+  }catch(e){}
+  return LIMIT_DEF;
+})();
+
+function saveBudget(){ try{ localStorage.setItem(LIMIT_KEY,String(BUDGET)); }catch(e){} }
+
+function setBudget(v){
+  if(!Number.isFinite(v)) return;
+  const nv=Math.max(LIMIT_MIN,Math.min(LIMIT_MAX,Math.round(v)));
+  if(nv===BUDGET) return;
+  BUDGET=nv;
+  saveBudget();
+  evaluate();
+}
+
+function syncBudgetUI(){
+  const inp=document.getElementById("limit-in");
+  if(inp && document.activeElement!==inp) inp.value=BUDGET;
+}
+
+const CROP={
+  rice:{n:"水稻",c:"#d9e3a5"}, wheat:{n:"小麦",c:"#ecd7a0"}, chili:{n:"辣椒",c:"#e8a89a"},
+  tomato:{n:"番茄",c:"#e79b8c"}, cabbage:{n:"卷心菜",c:"#c3daa8"}, corn:{n:"玉米",c:"#e8d79b"},
+  potato:{n:"土豆",c:"#d9c6a2"}, eggplant:{n:"茄子",c:"#bda8d6"}, carrot:{n:"胡萝卜",c:"#e9bd8e"},
+  cucumber:{n:"黄瓜",c:"#b5d3a0"}, melon:{n:"甜瓜",c:"#cfe0a0"}, pineapple:{n:"菠萝",c:"#e5cd8a"},
+  strawberry:{n:"草莓",c:"#e59aa8"}, daisy:{n:"雏菊",c:"#efe9d9"},
+  sunflower:{n:"向日葵",c:"#e8d187"}, rose:{n:"月季",c:"#d9a8bb"}
+};
+
+/* 花卉走另一套判定：同品种相邻 + 四周留空，与作物变异逻辑完全不同 */
+const FLOWER=new Set(["daisy","sunflower","rose"]);
+
+const GROUPS=[
+  ["pal-1",["rice","wheat","chili"]],
+  ["pal-2",["tomato","cabbage","corn","potato","eggplant","carrot","cucumber","melon","pineapple","strawberry"]],
+  ["pal-3",["daisy","sunflower","rose"]]
+];
+GROUPS.forEach(([id,list])=>{
+  document.getElementById(id).innerHTML=list.map(k=>
+    `<div class="crop${k==="tomato"?" on":""}" data-crop="${k}">
+       <div class="sw" style="background:${CROP[k].c}"></div>
+       <div class="nm">${CROP[k].n}</div>
+     </div>`).join("");
+});
+
+/* ================= 数据 =================
+   整块画布就是耕地：每个场景一张网格，画布多大就有多少个可种格。
+   「区块」这个概念退化成 zones（规划标记），只是虚线框 + 标签，不限制可种范围。 */
+const GRID={
+  crop:{id:"main-crop", scene:"crop", name:"作物耕作区", type:"耕作区", tag:"整块画布可种",
+        x:0, y:0, cols:0, rows:0, cells:[], _wrap:null, _els:[], isMain:true,
+        note:"整块画布都是耕地：左边选作物，点任意格子就种下，再点别的作物会直接替换。虚线框只是自动布局留下的规划标记，不影响能不能种。"},
+  flower:{id:"main-flower", scene:"flower", name:"花卉耕作区", type:"耕作区", tag:"整块画布可种",
+        x:0, y:0, cols:0, rows:0, cells:[], _wrap:null, _els:[], isMain:true,
+        note:"花田不占耕地，可以铺满整块画布。同品种相邻 + 四周留空才触发杂交，所以别把整片填满。"}
+};
+
+/* 兼容旧逻辑：blocks 就是两张主网格 */
+const blocks=[GRID.crop, GRID.flower];
+
+/* 规划标记：自动布局区、模板盖出来的区域。只画框，不影响能不能种 */
+const zones={crop:[], flower:[]};
+
+/* ================= 构建画布 ================= */
+const canvas=document.getElementById("canvas");
+
+/* 画布铺满中间区域：行列数由容器尺寸算出，不留「非种植区」 */
+function gridSpec(){
+  const wrap=canvas.parentElement;
+  const availW=Math.max(320, wrap.clientWidth-28);
+  const availH=Math.max(280, wrap.clientHeight-28);
+  return {
+    cols:Math.max(4, Math.floor((availW-OX*2)/PITCH)),
+    rows:Math.max(4, Math.floor((availH-OY-6)/PITCH))
+  };
+}
+
+/* 尺寸变化时保留左上角已有作物，超出新边界的丢弃 */
+function reflowGrid(g,cols,rows){
+  if(g.cols===cols && g.rows===rows) return false;
+  const next=Array.from({length:cols*rows},()=>[]);
+  const oc=g.cols, orw=g.rows;
+  for(let y=0;y<Math.min(rows,orw);y++){
+    for(let x=0;x<Math.min(cols,oc);x++){
+      const c=g.cells[y*oc+x];
+      if(c&&c[0]) next[y*cols+x]=c.slice();
+    }
+  }
+  g.cols=cols; g.rows=rows; g.cells=next;
+  return true;
+}
+
+function renderZones(){
+  canvas.querySelectorAll(".zone").forEach(el=>el.remove());
+  const used=[];
+  zones[scene].forEach(z=>{
+    const d=document.createElement("div");
+    d.className="zone"+(z.gen?" gen":"");
+    d.style.left  =px(OX+z.x*PITCH-5);
+    d.style.top   =px(OY+z.y*PITCH-5);
+    d.style.width =px(z.cols*PITCH-4+10);
+    d.style.height=px(z.rows*PITCH-4+10);
+    d.innerHTML=`<b>${z.label}</b>`;
+    canvas.appendChild(d);
+
+    /* 两块并排时标签会互相压住：撞上了就把这条翻到框下方 */
+    const b=d.querySelector("b");
+    const hits=r=>used.some(q=>!(r.right<q.left||r.left>q.right||r.bottom<q.top||r.top>q.bottom));
+    let r=b.getBoundingClientRect();
+    if(hits(r)){ d.classList.add("bl"); r=b.getBoundingClientRect(); }
+    used.push(r);
+  });
+}
+
+/* 重排整块画布：算尺寸 → 迁格 → 重画当前场景 */
+function layoutCanvas(){
+  const {cols,rows}=gridSpec();
+  reflowGrid(GRID.crop,cols,rows);
+  reflowGrid(GRID.flower,cols,rows);
+
+  canvas.style.width =(OX*2+cols*PITCH)+"px";
+  canvas.style.height=(OY+rows*PITCH+6)+"px";
+
+  canvas.querySelectorAll(".block").forEach(el=>el.remove());
+  blocks.forEach(b=>{ b._wrap=null; b._els=[]; });
+  buildBlock(GRID[scene]);
+  renderZones();
+  clearSel();                 // 行列变了，旧选区作废
+
+  const tag=document.getElementById("chip-span");
+  if(tag) tag.textContent=`画布 ${cols} × ${rows}`;
+
+  place();
+}
+
+const occ={};
+const px=n=>n+"px";
+const key=(x,y)=>x+","+y;
+
+let scene="crop";
+
+/* 单个格子：空 / 已种 / 果王预留位，三种都能点 */
+function makeCell(b,cell,i){
+  const col=i%b.cols, row=Math.floor(i/b.cols);
+  const el=document.createElement("div");
+  el.style.left=px(col*PITCH+PAD);
+  el.style.top =px(row*PITCH+PAD);
+  el.dataset.i=i;
+
+  if(cell[0]==="king"){
+    el.className="cell king-slot";
+    return el;
+  }
+  if(!cell[0]){
+    el.className="cell empty";
+    return el;
+  }
+  const crop=cell[0], q=cell[1]||"normal";
+  el.className="cell"+(crop==="tree"?" tree":"")+(q==="big"?" qbig":"")+(q==="odd"?" qodd":"");
+  el.style.background=CROP[crop].c;
+  el.innerHTML='<div class="seed"></div>'+
+    (q==="big"?'<div class="badge big">丰</div>':"")+
+    (q==="odd"?'<div class="badge odd">异</div>':"");
+  el.dataset.crop=crop; el.dataset.q=q;
+  el.addEventListener("mouseenter",ev=>showTip(ev,el));
+  el.addEventListener("mousemove",moveTip);
+  el.addEventListener("mouseleave",hideTip);
+  return el;
+}
+
+function buildBlock(b){
+  b._els=[];
+
+  const wrap=document.createElement("div");
+  wrap.className="block"+(b.isMain?" full":"");
+  wrap.style.width =px(b.cols*PITCH-4);
+  wrap.style.height=px(b.rows*PITCH-4);
+
+  if(!b.isMain){
+    const lb=document.createElement("div");
+    lb.className="block-label";
+    lb.innerHTML=`<b>${b.name}</b><span class="tp">${b.tag}</span>`;
+    wrap.appendChild(lb);
+  }
+
+  const grid=document.createElement("div");
+  grid.className="grid";
+  grid.style.width =px(b.cols*PITCH-4);
+  grid.style.height=px(b.rows*PITCH-4);
+
+  b.cells.forEach((cell,i)=>{
+    if(cell===null) return;                  // 缺角：不是耕地，不可种
+    const el=makeCell(b,cell,i);
+    grid.appendChild(el);
+    b._els.push({el, col:i%b.cols, row:Math.floor(i/b.cols), crop:cell[0]||null, i});
+  });
+
+  // 果王 2x2 覆盖块：只在四格都还是预留位时画，任意一格被种下就自动消失
+  syncKingOverlay(b, grid);
+
+  wrap.appendChild(grid);
+  canvas.appendChild(wrap);
+  b._wrap=wrap;
+}
+
+/* 果王覆盖层：2×2 四格都还是预留位才显示「果王」，种掉任意一格就撤掉 */
+function syncKingOverlay(b, grid){
+  grid=grid||(b._wrap && b._wrap.querySelector(".grid"));
+  if(!grid) return;
+  grid.querySelectorAll(".king").forEach(e=>e.remove());
+
+  const ki=b.cells.findIndex(c=>c&&c[0]==="king");
+  const allKing=ki>=0 && [ki, ki+1, ki+b.cols, ki+b.cols+1]
+    .every(j=>b.cells[j]&&b.cells[j][0]==="king");
+  if(!allKing) return;
+
+  const k=document.createElement("div");
+  k.className="king";
+  k.style.left=px((ki%b.cols)*PITCH+PAD);
+  k.style.top =px(Math.floor(ki/b.cols)*PITCH+PAD);
+  k.style.width=px(2*PITCH-8);
+  k.style.height=px(2*PITCH-8);
+  k.innerHTML="<span>果王</span>";
+  grid.appendChild(k);
+}
+
+/* ================= 布局重算 ================= */
+function place(){
+  for(const k in occ) delete occ[k];
+
+  blocks.forEach(b=>{
+    if(!b._wrap) return;
+    b._wrap.style.left=px(OX+b.x*PITCH);
+    b._wrap.style.top =px(OY+b.y*PITCH);
+
+    b._els.forEach(r=>{
+      const gk=key(b.x+r.col, b.y+r.row);
+      r.el.dataset.k=gk;
+      if(r.crop) occ[gk]=r.crop;
+    });
+  });
+
+  evaluate();
+  markDirty();          // 任何改动都走 place，统一在这里触发自动保存
+}
+
+/* 轻提示 */
+let toastTimer=null;
+function toast(t){
+  let el=document.getElementById("toast");
+  if(!el){ el=document.createElement("div"); el.id="toast"; document.body.appendChild(el); }
+  el.textContent=t;
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove("on"),2200);
+}
+
+/* 空位搜索统一走 findFreeRect（定义在「自动布局」一节，带 gap / 搜索方向 / 排除区）。
+   这里原来另有一份同名 3 参版本，被后面同名定义整个覆盖：模板印章的调用因此拿到
+   gap=undefined，循环条件变成 `NaN < NaN` 直接不执行，永远返回 (0,0) —— 于是点模板
+   总是盖在左上角，把那里的作物（包括自动布局铺过去的）直接覆盖掉。 */
+
+/* 区块库改成「模板印章」：在空地上盖一块图案，并加一个虚线标记框 */
+function addBlock(type,cols,rows){
+  const g=GRID[scene];
+  const res=placeTemplate(g,cols,rows);
+  if(!res){
+    toast(`画布上找不到 ${cols}×${rows} 的空地，先擦掉一些格子再试`);
+    return;
+  }
+  const spot=res.spot;
+  const base=paintCrop;
+  const isFlower=FLOWER.has(base);
+  const others=CROP_IDS.filter(k=>FLOWER.has(k)===isFlower && k!==base);
+
+  pushHistory("stamp");
+  for(let dy=0;dy<rows;dy++)for(let dx=0;dx<cols;dx++){
+    let crop=base;
+    if(type==="奇异田"||type==="异色等量花田"||type==="异色悬殊花田"){
+      crop = ((dx+dy)%3===0 || !others.length) ? base : others[(dx+2*dy)%others.length];
+    }
+    g.cells[(spot.y+dy)*g.cols+(spot.x+dx)]=[crop];
+  }
+
+  zones[scene].push({
+    x:spot.x, y:spot.y, cols, rows,
+    label:`${type} · ${cols}×${rows}`
+  });
+
+  redrawScene();
+  const over=Math.max(0, areaOf(g)-BUDGET);
+  toast((res.clear
+    ? `已盖上一块 ${type} ${cols}×${rows} · 第 ${spot.x+1} 列 / 第 ${spot.y+1} 行起`
+    : `空地不够独立，${type} 只能贴着自动布局区放（没有覆盖它）`)
+    + (over ? ` · 已超耕地上限 ${over} 格` : ""));
+}
+
+/* ================= 奇异田印章：中心目标 + 外圈 8 格陪种 =================
+   3×3 里让「单株看到最多种异类」的形态只有一种：中心放目标株，8 个邻格
+   全部换成陪种。点区块库那一格先问一次「目标株 / 陪种株」，再盖到空地。 */
+const ODD_KEY="xbgd.odd";
+let ODD=(()=>{
+  const def={target:"tomato", mates:["wheat","cabbage","corn","potato","eggplant","carrot","cucumber","melon"]};
+  try{
+    const v=JSON.parse(localStorage.getItem(ODD_KEY)||"null");
+    if(v && CROP[v.target] && Array.isArray(v.mates)){
+      const ms=v.mates.filter(k=>CROP[k] && k!==v.target).slice(0,8);
+      if(ms.length) return {target:v.target, mates:ms};
+    }
+  }catch(e){}
+  return def;
+})();
+
+/* 外圈 8 格顺时针：左上 → 右 → 下 → 左 → 上 */
+const ODD_RING=[[0,0],[1,0],[2,0],[2,1],[2,2],[1,2],[0,2],[0,1]];
+const oddPool=()=>CROP_IDS.filter(k=>FLOWER.has(k)===(scene==="flower"));
+const oddMates=()=>ODD.mates.filter(k=>k!==ODD.target);
+
+const pmask=document.getElementById("pmask");
+const pBody=document.getElementById("p-body");
+const pMsg =document.getElementById("p-msg");
+const setPMsg=(t,bad)=>{ pMsg.textContent=t; pMsg.className="msg"+(bad?" bad":""); };
+const oddSave=()=>{ try{ localStorage.setItem(ODD_KEY,JSON.stringify(ODD)); }catch(e){} };
+
+/* 侧栏那一行副标题跟着当前设定走 */
+function syncOddLib(){
+  const s=document.querySelector('#lib-crop .lib-item[data-add="奇异田"] s');
+  if(s) s.textContent=`3×3 · ${CROP[ODD.target].n} + ${oddMates().length} 种陪种`;
+}
+
+function syncOddPreview(){
+  const pv=pBody.querySelector(".odd-pv");
+  if(!pv) return;
+  const ms=oddMates();
+  const list=ms.length?ms:[ODD.target];
+  let h="";
+  for(let dy=0;dy<3;dy++)for(let dx=0;dx<3;dx++){
+    let k;
+    if(dx===1&&dy===1) k=ODD.target;
+    else{
+      const i=ODD_RING.findIndex(([x,y])=>x===dx&&y===dy);
+      k=list[i%list.length];
+    }
+    const c=CROP[k]||{n:"?",c:"#eee"};
+    h+=`<div class="c${dx===1&&dy===1?" mid":""}" style="background:${c.c}" title="${c.n}">${c.n.slice(0,2)}</div>`;
+  }
+  pv.innerHTML=h;
+
+  const hn=pBody.querySelector("#p-hint");
+  if(hn){
+    const used=Math.min(8,list.length);
+    hn.innerHTML = ms.length>=8
+      ? "8 格各占一种：中心那株周围 <b>8 种异类</b>，3×3 里这是种类上限。"
+      : `只选了 ${ms.length} 种，8 格循环摆：中心那株周围 <b>${used} 种异类</b>，再补 ${8-ms.length} 种可拉满。`;
+  }
+}
+
+function renderOddPicker(){
+  const pool=oddPool();
+  if(!pool.includes(ODD.target)) ODD.target=pool[0];
+  ODD.mates=ODD.mates.filter(k=>pool.includes(k)&&k!==ODD.target);
+
+  pBody.innerHTML=`
+    <div class="fld">
+      <label>预览<em>中心 1 株目标 · 四周 8 格全陪种</em></label>
+      <div class="odd-pv"></div>
+    </div>
+    <div class="fld">
+      <label>目标株<em>放中心，只统计它的出奇</em></label>
+      <div class="pick" id="p-pkT">
+        ${pool.map(k=>`<div class="pk${k===ODD.target?" on":""}" data-t="${k}">
+          <div class="sw" style="background:${CROP[k].c}"></div><div class="nm">${CROP[k].n}</div></div>`).join("")}
+      </div>
+    </div>
+    <div class="fld">
+      <label>陪种株<em>放四周 8 格 · 至少 1 种 · 最多 8 种</em></label>
+      <div class="pick" id="p-pkM">
+        ${pool.map(k=>`<div class="pk${ODD.mates.includes(k)?" on":""}${k===ODD.target?" dis":""}" data-m="${k}">
+          <div class="sw" style="background:${CROP[k].c}"></div><div class="nm">${CROP[k].n}</div></div>`).join("")}
+      </div>
+      <div class="hint" id="p-hint"></div>
+    </div>`;
+
+  pBody.querySelectorAll("#p-pkT .pk").forEach(el=>{
+    el.onclick=()=>{
+      const k=el.dataset.t;
+      if(k===ODD.target) return;
+      ODD.target=k;
+      ODD.mates=ODD.mates.filter(x=>x!==k);
+      renderOddPicker();
+      setPMsg("",false);
+    };
+  });
+
+  pBody.querySelectorAll("#p-pkM .pk").forEach(el=>{
+    el.onclick=()=>{
+      const k=el.dataset.m;
+      if(k===ODD.target) return;
+      if(ODD.mates.includes(k)) ODD.mates=ODD.mates.filter(x=>x!==k);
+      else{
+        if(ODD.mates.length>=8){ setPMsg("陪种最多 8 种（8 格一格一种）",true); return; }
+        ODD.mates.push(k);
+      }
+      el.classList.toggle("on");
+      syncOddPreview();
+      setPMsg("",false);
+    };
+  });
+
+  syncOddPreview();
+}
+
+function openOddPicker(){
+  renderOddPicker();
+  setPMsg("",false);
+  pmask.classList.add("on");
+}
+function closeOddPicker(){ pmask.classList.remove("on"); }
+
+/* 盖章：中心目标，外圈按陪种顺序循环；不够 8 种就重复直到填满 */
+function stampOddField(){
+  const t=ODD.target, ms=oddMates();
+  if(!ms.length){
+    setPMsg("至少选 1 种陪种：四周没有异类，奇异判定不成立",true);
+    return false;
+  }
+  const g=GRID[scene];
+  const res=placeTemplate(g,3,3);
+  if(!res){
+    setPMsg("画布上找不到 3×3 的空地，先擦掉一些格子再试",true);
+    return false;
+  }
+  const spot=res.spot;
+  pushHistory("stamp");
+  g.cells[(spot.y+1)*g.cols+(spot.x+1)]=[t];
+  ODD_RING.forEach(([dx,dy],i)=>{
+    g.cells[(spot.y+dy)*g.cols+(spot.x+dx)]=[ms[i%ms.length]];
+  });
+  zones[scene].push({
+    x:spot.x, y:spot.y, cols:3, rows:3,
+    label:`奇异田 · 中心${CROP[t].n} · ${Math.min(8,ms.length)} 种陪种`
+  });
+
+  oddSave();
+  syncOddLib();
+  redrawScene();
+  const over=Math.max(0, areaOf(g)-BUDGET);
+  toast((res.clear
+    ? `已盖上奇异田：中心${CROP[t].n} + 四周 ${Math.min(8,ms.length)} 种陪种`
+    : `空地不够独立，奇异田只能贴着自动布局区放（没有覆盖它）`)
+    + (over ? ` · 已超耕地上限 ${over} 格` : ""));
+  return true;
+}
+
+document.getElementById("p-x").onclick=closeOddPicker;
+document.getElementById("p-cancel").onclick=closeOddPicker;
+document.getElementById("p-ok").onclick=()=>{ if(stampOddField()) closeOddPicker(); };
+pmask.addEventListener("click",ev=>{ if(ev.target===pmask) closeOddPicker(); });
+
+/* 重画当前场景（格子 + 标记 + 指标），不改变画布尺寸 */
+function redrawScene(){
+  clearSel();
+  canvas.querySelectorAll(".block").forEach(el=>el.remove());
+  blocks.forEach(b=>{ b._wrap=null; b._els=[]; });
+  buildBlock(GRID[scene]);
+  renderZones();
+  place();
+}
+
+/* 耕地成本：整块画布都能种，只有真正种下的格子才算占用
+   （没开垦的空格子不占额度，铲掉一株就退回一格） */
+const areaOf=b=>{
+  let n=0;
+  (b.cells||[]).forEach(c=>{ if(c && c[0] && CROP[c[0]]) n++; });
+  return n;
+};
+
+/* 余量：耕地预算减去已铺格数，负数即超出 */
+function updateRemain(){
+  const el=document.getElementById("gen-remain");
+  if(!el) return;
+  const used=blocks.filter(b=>b.scene==="crop").reduce((s,b)=>s+areaOf(b),0);
+  const left=BUDGET-used;
+  el.classList.toggle("over",left<0);
+  el.firstElementChild.textContent = left<0 ? "已超出耕地上限" : "剩余可自由分配";
+  el.lastElementChild.textContent = left<0 ? `超出 ${-left} 格` : `${left} 格`;
+}
+
+/* 作物统计：按品种汇总株数与变异标记数 */
+function updateStats(){
+  const list=blocks.filter(b=>b.scene===scene);
+  const map=new Map();
+  let total=0, blank=0, used=0;
+  list.forEach(b=>{
+    used += areaOf(b);
+    b.cells.forEach(c=>{
+      if(!c) return;                       // null = 缺角
+      if(!c[0]){ blank++; return; }
+      if(!CROP[c[0]]) return;              // king 占位不算作物
+      total++;
+      const o=map.get(c[0])||{n:0,b:0,o:0};
+      o.n++; if(c[1]==="big") o.b++; if(c[1]==="odd") o.o++;
+      map.set(c[0],o);
+    });
+  });
+
+  const main=(blocks.find(b=>b.scene===scene&&b.mainCrop)||{}).mainCrop;
+  const rows=[...map.entries()].sort((a,b)=>b[1].n-a[1].n).map(([k,o])=>{
+    const pc=total?Math.round(o.n/total*100):0;
+    const tg=(o.b||o.o)?`<span class="tg">丰${o.b}·异${o.o}</span>`:"";
+    return `<div class="stat-row${k===main?" main":""}">
+      <span class="sw" style="background:${CROP[k].c}"></span>
+      <span class="nm">${CROP[k].n}${tg}</span>
+      <span class="ct">${o.n}</span>
+      <span class="pc">${pc}%</span>
+    </div>`;
+  }).join("");
+
+  const box=document.getElementById("stat-list");
+  if(box) box.innerHTML = rows || `<div class="stat-empty">画布上还没有植株，点格子开始种</div>`;
+  const t=document.getElementById("stat-total");
+  if(t) t.textContent=`${total} 株 · 占 ${used} 格`;
+  const s=document.getElementById("stat-sub");
+  if(s) s.textContent=`${map.size} 种 · 空 ${blank} 格`;
+}
+
+/* 两矩形的最小切比雪夫距离：0=重叠, 1=紧邻或对角相接 */
+function rectDist(a,b){
+  const ax2=a.x+a.cols-1, ay2=a.y+a.rows-1;
+  const bx2=b.x+b.cols-1, by2=b.y+b.rows-1;
+  const dx=Math.max(0, Math.max(b.x-ax2, a.x-bx2));
+  const dy=Math.max(0, Math.max(b.y-ay2, a.y-by2));
+  return Math.max(dx,dy);
+}
+
+function evaluate(){
+  const list=blocks.filter(b=>b.scene===scene);
+
+  let sceneCells=0; list.forEach(b=>sceneCells+=areaOf(b));
+
+  // 只有作物田占用耕地；花田不占，单独统计
+  const cropCells=blocks.filter(b=>b.scene==="crop").reduce((s,b)=>s+areaOf(b),0);
+  const flowerCells=blocks.filter(b=>b.scene==="flower").reduce((s,b)=>s+areaOf(b),0);
+
+  list.forEach(b=>b._wrap&&b._wrap.classList.remove("bad","warn","overlap"));
+
+  const issues=[];
+
+  /* 未开垦格：整块画布里还空着的坑位（不算耕地占用，但影响能种多少） */
+  const g=GRID[scene];
+  let emptyPits=0;
+  g.cells.forEach(c=>{ if(!c[0]) emptyPits++; });
+
+  /* ---------- 变异达标统计（仅作物，真实遍历邻域） ---------- */
+  let pTotal=0, pBig=0, pOdd=0;
+  const bigPos=[], oddPos=[];
+  list.forEach(b=>{
+    b.cells.forEach((c,i)=>{
+      if(!c||!c[0]||FLOWER.has(c[0])||!CROP[c[0]]) return;   // king 是果王占位，不是作物
+      if(b.mainCrop && c[0]!==b.mainCrop) return;   // 有主作物的区块只统计主作物
+      const x=b.x+i%b.cols, y=b.y+Math.floor(i/b.cols);
+      let same=0; const kinds=new Set();
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if(!dx&&!dy) continue;
+        const v=occ[key(x+dx,y+dy)];
+        if(!v) continue;
+        if(v===c[0]) same++; else kinds.add(v);
+      }
+      pTotal++;
+      if(same>=5) pBig++;
+      if(kinds.size>=1) pOdd++;      // 奇异门槛：周围存在≥1 种异类即可判定，种类越多概率越高
+      if(c[1]==="big") bigPos.push([x,y,c[0]]);
+      if(c[1]==="odd") oddPos.push([x,y,c[0]]);
+    });
+  });
+
+  /* 果王窗口：按 2×2 去重计数。同一片布局里 10 株丰硕 × 10 株奇异会凑出 100 个「对」，
+     但真正能判定的 2×2 窗口只有几十个 —— 按对算会虚高一个数量级 */
+  let kingWin=0;
+  {
+    const key=(x,y,c)=>x+","+y+","+c;
+    const bigSet=new Set(bigPos.map(p=>key(p[0],p[1],p[2])));
+    const oddSet=new Set(oddPos.map(p=>key(p[0],p[1],p[2])));
+    const seen=new Set();
+    bigPos.forEach(([x,y,cr])=>{
+      for(let dy=0;dy<=1;dy++)for(let dx=0;dx<=1;dx++){
+        const wx=x-dx, wy=y-dy, k=key(wx,wy,cr);
+        if(seen.has(k)) continue;
+        let hb=false, ho=false;
+        for(let j=0;j<4;j++){
+          const cx=wx+(j&1), cy=wy+(j>>1);
+          if(bigSet.has(key(cx,cy,cr))) hb=true;
+          if(oddSet.has(key(cx,cy,cr))) ho=true;
+        }
+        if(hb&&ho){ seen.add(k); kingWin++; }
+      }
+    });
+  }
+  const bigRate=pTotal?Math.round(pBig/pTotal*100):0;
+  const oddRate=pTotal?Math.round(pOdd/pTotal*100):0;
+
+  /* ---------- 花卉：同品种相邻 + 四周留空 ---------- */
+  const flowers=[];
+  list.forEach(b=>{
+    b.cells.forEach((c,i)=>{
+      if(!c||!c[0]||!FLOWER.has(c[0])) return;
+      flowers.push({x:b.x+i%b.cols, y:b.y+Math.floor(i/b.cols), crop:c[0], b});
+    });
+  });
+
+  let pairs=0;
+  for(let i=0;i<flowers.length;i++){
+    for(let j=i+1;j<flowers.length;j++){
+      const A=flowers[i], B=flowers[j];
+      if(A.crop!==B.crop) continue;
+      if(Math.max(Math.abs(A.x-B.x),Math.abs(A.y-B.y))!==1) continue;
+      pairs++;
+    }
+  }
+
+  // 围死株：周围 8 格没有任何空地
+  let choked=0;
+  flowers.forEach(f=>{
+    let full=true;
+    for(let dy=-1;dy<=1&&full;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy) continue;
+      if(!occ[key(f.x+dx,f.y+dy)]){ full=false; break; }
+    }
+    if(full) choked++;
+  });
+
+  // 留空率（仅当前界面的花田）
+  let flTotal=0, flEmpty=0;
+  list.forEach(b=>{
+    b.cells.forEach(c=>{
+      if(!c) return;
+      flTotal++;
+      if(!c[0]) flEmpty++;
+    });
+  });
+  const emptyRate=flTotal?Math.round(flEmpty/flTotal*100):0;
+
+  /* 花田整体体检：整块画布就是一块花田，不再逐区块判 */
+  if(scene==="flower" && flowers.length){
+    if(!flEmpty){
+      issues.push({lv:"y",t:"花田未留空地",
+        s:`花田已种满 ${flowers.length} 株，四周没有空位，杂交判定次数会明显下降。建议挖掉一角。`,
+        flash:[[flowers[0].x,flowers[0].y]]});
+    }
+    const sameAdj=flowers.some(f=>flowers.some(o=>o!==f && o.crop===f.crop &&
+      Math.max(Math.abs(o.x-f.x),Math.abs(o.y-f.y))===1));
+    if(!sameAdj){
+      issues.push({lv:"y",t:"无法杂交",
+        s:`画布上没有相邻的同品种花，杂交不会触发。把同品种摆成相邻的一对。`,
+        flash:[[flowers[0].x,flowers[0].y]]});
+    }
+  }
+
+  // 预算：只有作物占用耕地，花田不占；上限由玩家自填
+  const over=cropCells-BUDGET;
+  if(over>0){
+    issues.push({lv:"y",t:"耕地超出上限",
+      s:`作物已种 ${cropCells} 格，上限 ${BUDGET} 格，超出 ${over} 格。可以用橡皮擦掉一些，或把上限调高；继续编辑不会被阻止。（花田 ${flowerCells} 格不占耕地）`});
+  }
+
+  // 顶部 chips
+  const cellsChip=document.getElementById("chip-cells");
+  cellsChip.textContent=`已种 ${sceneCells} / ${g.cols*g.rows} 格`;
+  cellsChip.className="chip "+(scene==="crop"?(over>0?"y":"g"):"g");
+
+  const pollChip=document.getElementById("chip-poll");
+  pollChip.textContent="空 "+emptyPits+" 格";
+  pollChip.className="chip";
+
+  const overChip=document.getElementById("chip-over");
+  overChip.textContent = over>0 ? `耕地超出 ${over} 格` : "耕地充足";
+  overChip.className="chip "+(over>0?"y":"");
+
+  const bp=document.getElementById("budget");
+  bp.classList.toggle("ok", over<=0);
+  document.getElementById("budget-tx").textContent=`耕地 ${cropCells} / ${BUDGET}`;
+  document.getElementById("budget-sub").textContent=`花卉 ${flowerCells} 格 · 不占耕地`;
+  document.getElementById("budget-bar").style.width=Math.min(100,cropCells/BUDGET*100)+"%";
+  syncBudgetUI();
+  const lsb=document.getElementById("limit-set");
+  if(lsb) lsb.classList.toggle("over", over>0);
+
+  // 指标（两个界面各一套，同名 data-metric 一起填）
+  const setMetric=(name,val,unit)=>{
+    document.querySelectorAll(`[data-metric="${name}"]`).forEach(el=>{
+      el.innerHTML = unit ? val+`<small>${unit}</small>` : String(val);
+    });
+  };
+  setMetric("poll",emptyPits);
+  setMetric("sceneCells",sceneCells);
+  setMetric("cropCells",cropCells,"/"+BUDGET);
+  setMetric("flowerCells",flowerCells);
+  setMetric("bigRate",bigRate,"%");
+  setMetric("oddRate",oddRate,"%");
+  setMetric("kingWin",kingWin);
+  setMetric("pairs",pairs);
+  setMetric("emptyRate",emptyRate,"%");
+  setMetric("choked",choked);
+
+  // 图例只列当前画布上真正出现的作物，换了作物组合也不会失配
+  const used=new Set();
+  list.forEach(b=>b.cells.forEach(c=>{
+    if(c&&c[0]&&!FLOWER.has(c[0])&&CROP[c[0]]) used.add(c[0]);
+  }));
+  const lg=document.getElementById("legend-crop");
+  if(lg){
+    const order=Object.keys(CROP);
+    // 画布空着时也照常显示图例，避免看起来像坏了
+    if(!used.size) Object.keys(CROP).filter(k=>!FLOWER.has(k)).forEach(k=>used.add(k));
+    lg.innerHTML=[...used].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(k=>
+      `<div><span class="k" style="background:${CROP[k].c}"></span>${CROP[k].n}</div>`).join("");
+  }
+
+  updateRemain();
+  updateStats();
+  renderIssues(issues);
+}
+
+/* 找出两块田之间所有「贴着」的格子对 */
+function boundaryCells(A,B){
+  const out=[];
+  const cellsOf=b=>{
+    const arr=[];
+    for(let y=b.y;y<b.y+b.rows;y++)for(let x=b.x;x<b.x+b.cols;x++)arr.push([x,y]);
+    return arr;
+  };
+  const ca=cellsOf(A), cb=cellsOf(B);
+  ca.forEach(([x1,y1])=>{
+    cb.forEach(([x2,y2])=>{
+      if(Math.max(Math.abs(x1-x2),Math.abs(y1-y2))===1){
+        out.push(key(x1,y1), key(x2,y2));
+      }
+    });
+  });
+  return out.slice(0,14);
+}
+
+function renderIssues(issues){
+  const box=document.getElementById("vios");
+  document.getElementById("vio-count").textContent=issues.length?`全部 ${issues.length} 项`:"无";
+
+  if(!issues.length){
+    box.innerHTML='<div class="vio-ok"><i></i>当前布局没有检测到冲突</div>';
+    return;
+  }
+  box.innerHTML=issues.map((it,i)=>
+    `<div class="vio ${it.lv}" data-i="${i}">
+       <div class="bar"></div>
+       <div class="tx"><b>${it.t}</b><s>${it.s}</s></div>
+     </div>`).join("");
+
+  box.querySelectorAll(".vio").forEach(el=>{
+    el.addEventListener("click",()=>{
+      const it=issues[+el.dataset.i];
+      if(it&&it.flash) it.flash.forEach(k=>flashCell(k));
+    });
+  });
+}
+
+function flashCell(k){
+  const el=document.querySelector(`.cell[data-k="${k}"]`);
+  let target=el;
+  if(!target){
+    const [x,y]=k.split(",").map(Number);
+    const blk=blocks.find(b=>x>=b.x&&x<b.x+b.cols&&y>=b.y&&y<b.y+b.rows);
+    if(!blk) return;
+    target=blk._wrap;
+  }
+  target.classList.remove("flash");
+  void target.offsetWidth;
+  target.classList.add("flash");
+  setTimeout(()=>target.classList.remove("flash"),1900);
+}
+
+/* ================= 点击种植 =================
+   整块画布都是耕地：任意一格点一下就种下当前作物，再点别的作物就替换。
+   选择模式下不落笔，交给下面的选区拖动逻辑。 */
+canvas.addEventListener("click",ev=>{
+  if(tool==="select") return;
+  const el=ev.target.closest?ev.target.closest(".cell"):null;
+  if(!el || !canvas.contains(el)) return;
+    const i=+el.dataset.i;
+  if(!Number.isFinite(i)) return;
+  if(tool==="mark"){ markCell(GRID[scene], i); return; }
+  paintCell(GRID[scene], i, true);
+});
+
+const NOTE={
+  "花田":"同种相邻 + 四周留空 + 每日浇水，三者齐备才触发杂交。3×3 挖角是最省格的基本单元，可横向重复排；不要每株都围死。",
+  "丰硕田":"8 格全同品种，周围一圈不能混入异类。丰硕是概率加成，不是满足条件必出。",
+  "奇异田":"周围异类种类 ≥3 才有戏，交错摆放优于行列对齐，可紧密连植。"
+};
+
+function select(b){
+  document.querySelectorAll(".block").forEach(x=>x.classList.remove("sel"));
+  b._wrap.classList.add("sel");
+  const firstCell=b.cells.find(c=>c&&c[0]&&CROP[c[0]]);
+  const main=b.mainCrop||(firstCell?firstCell[0]:null);
+  document.getElementById("blk-name").textContent=b.name;
+  document.getElementById("blk-type").textContent=b.type;
+  document.getElementById("blk-size").textContent =
+    `${b.cols} × ${b.rows} · 画布 ${b.cols*b.rows} 格 · 已种 ${areaOf(b)} 格`;
+  document.getElementById("blk-crop").textContent=main?CROP[main].n:"—";
+  document.getElementById("blk-note").textContent=b.note||NOTE[b.type]||"";
+
+  /* 整块画布的奇异达标：所有作物一起算（不再按区块主作物过滤） */
+  const sc=document.getElementById("blk-score");
+  let total=0, ok=0;
+  b.cells.forEach((c,i)=>{
+    if(!c||!c[0]||FLOWER.has(c[0])||!CROP[c[0]]) return;
+    const x=i%b.cols, y=Math.floor(i/b.cols);
+    const kinds=new Set();
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy) continue;
+      const v=occ[key(x+dx,y+dy)];
+      if(v&&v!==c[0]) kinds.add(v);
+    }
+    total++; if(kinds.size>=1) ok++;
+  });
+  sc.textContent = total ? `奇异达标 ${ok}/${total}` : "—";
+  sc.style.color = !total ? "var(--sub)" : (ok===total ? "var(--green)" : "var(--amber)");
+}
+
+const clamp=(v,a,z)=>Math.max(a,Math.min(z,v));
+
+/* ================= tooltip ================= */
+const tipEl=document.getElementById("tip");
+
+function showTip(ev,el){
+  if(tool==="select") return;      // 选择模式正在框选/搬东西，不弹格子详情
+  const k=el.dataset.k;
+  if(!k) return;
+  const [gx,gy]=k.split(",").map(Number);
+  const crop=el.dataset.crop;
+  if(!crop||!CROP[crop]) return;
+
+  /* 花卉：另一套判定，不算丰硕/奇异 */
+  if(FLOWER.has(crop)){
+    let sameF=0, space=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy) continue;
+      const c=occ[key(gx+dx,gy+dy)];
+      if(!c) space++; else if(c===crop) sameF++;
+    }
+    const why = sameF===0 ? "无相邻同种花" : space===0 ? "四周无空地" : "可杂交";
+    const ok  = sameF>0 && space>0;
+
+    tipEl.innerHTML=
+      `<div class="h"><i style="background:${CROP[crop].c}"></i>${CROP[crop].n} · 花卉</div>
+       <div class="row"><span>相邻同种</span><b>${sameF} / 8</b></div>
+       <div class="row"><span>相邻空位</span><b>${space} / 8</b></div>
+       <div class="row"><span>杂交状态</span><b style="color:${ok?"var(--green)":"var(--red)"}">${why}</b></div>
+       <div class="fx">需每日浇水 · 雨雪免浇 · 日上限 蓝10/紫8/金6</div>`;
+    tipEl.classList.add("on");
+    moveTip(ev);
+    return;
+  }
+
+  let same=0; const types=new Set();
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(!dx&&!dy) continue;
+    const c=occ[key(gx+dx,gy+dy)];
+    if(!c) continue;
+    if(c===crop) same++; else types.add(c);
+  }
+  const bigP=Math.round(same/8*45);
+  const qn={big:"丰硕",odd:"奇异"}[el.dataset.q]||"普通";
+
+  tipEl.innerHTML=
+    `<div class="h"><i style="background:${CROP[crop].c}"></i>${CROP[crop].n} · ${qn}</div>
+     <div class="row"><span>周围同类</span><b>${same} / 8</b></div>
+     <div class="row"><span>周围异类</span><b>${types.size} 种</b></div>
+     <div class="row"><span>丰硕估算</span><b>${bigP}%</b></div>
+     <div class="row"><span>奇异判定</span><b style="color:${types.size?"var(--purple)":"var(--red)"}">${types.size?"成立":"不成立"}</b></div>
+     <div class="fx">奇异只需 1 种异类；种类越多概率越高 · 非官方数据</div>`;
+  tipEl.classList.add("on");
+  moveTip(ev);
+}
+function moveTip(ev){
+  tipEl.style.left=Math.min(ev.clientX+14,innerWidth-190)+"px";
+  tipEl.style.top =Math.min(ev.clientY+16,innerHeight-150)+"px";
+}
+function hideTip(){tipEl.classList.remove("on")}
+
+/* ================= 调色板 / 工具 / 手动画布 ================= */
+let tool="brush", paintCrop="tomato", selChipRect=null;
+
+document.querySelectorAll(".crop").forEach(c=>{
+  c.addEventListener("click",()=>{
+    document.querySelectorAll(".crop").forEach(x=>x.classList.remove("on"));
+    c.classList.add("on");
+    paintCrop=c.dataset.crop;
+    setTool("brush");
+  });
+});
+
+function setTool(t){
+  if(t==="mark" && scene==="flower"){ toast("花卉只走杂交判定，没有丰硕 / 奇异"); return; }
+  tool=t;
+  if(t!=="select") clearSel();
+  document.querySelectorAll(".tool").forEach(x=>{
+    x.classList.toggle("on", x.dataset.tool===t);
+  });
+  document.body.classList.remove("tool-brush","tool-eraser","tool-select","tool-mark");
+  document.body.classList.add("tool-"+t);
+  const note=document.getElementById("sel-note");
+  if(note) note.style.display = t==="select" ? "block" : "none";
+  const mkRow=document.getElementById("mk-row");
+  if(mkRow) mkRow.style.display = t==="mark" ? "block" : "none";
+  syncToolChip();
+}
+
+/* 状态条上的工具提示：选择模式顺带报一下当前框住了多大、几株 */
+function syncToolChip(){
+  const c=document.getElementById("chip-tool");
+  if(!c) return;
+  if(tool==="select"){
+    const r=selChipRect;
+    if(!r){ c.textContent="选择 · 框选一片区域"; return; }
+    const info=selectionInfo(GRID[scene],r);
+    c.textContent = info.filled
+      ? `选择 · ${r.cols}×${r.rows} · ${info.plants} 株`
+      : `选择 · ${r.cols}×${r.rows} · 空白 ${info.empty} 格`;
+    return;
+  }
+  if(tool==="mark"){
+    c.textContent = `标记 · ${markQ==="big"?"丰硕":markQ==="odd"?"奇异":"清除"}`;
+    return;
+  }
+  c.textContent = tool==="eraser" ? "橡皮 · 点格子清除"
+                                  : `画笔 · ${CROP[paintCrop]?CROP[paintCrop].n:""}`;
+}
+
+document.querySelectorAll(".tool").forEach(t=>{
+  t.addEventListener("click",()=>setTool(t.dataset.tool));
+});
+
+document.querySelectorAll(".mkseg button").forEach(b=>{
+  b.addEventListener("click",()=>setMarkQ(b.dataset.mark));
+});
+
+/* 区块库：点一下就在空位加一块，用当前画笔作物铺满。
+   奇异田要先问目标株与陪种株，所以走自己的弹窗 */
+document.querySelectorAll("#lib-crop .lib-item").forEach(it=>{
+  it.addEventListener("click",()=>{
+    if(it.dataset.add==="奇异田"){ openOddPicker(); return; }
+    addBlock(it.dataset.add, +it.dataset.cols, +it.dataset.rows);
+  });
+});
+
+/* 单格落笔：任意一格都能点。画笔种下当前作物（已有别的作物就直接换掉），橡皮清空。
+   只更新这一格的 DOM，不重建整块画布，所以不会闪。 */
+function paintCell(b,i,pop){
+  const cell=b.cells[i];
+  if(!cell) return false;
+  const next = tool==="eraser" ? [] : [paintCrop];
+  /* 已经是同一品种时通常直接返回，避免无意义重绘；但这格要是有丰/异标记，
+     就让它继续走一遍 —— 重种一次等于把标记清回普通 */
+  if(cell[0]===(next[0]||"") && !cell[1]) return false;
+  /* 场景隔离：作物调色板不能种进花田，反之亦然 */
+  if(next[0] && FLOWER.has(next[0])!==(b.scene==="flower")) return false;
+
+  pushHistory("paint");
+  b.cells[i]=next;
+
+  const wrap=b._wrap;
+  if(wrap){
+    const old=wrap.querySelector(`.cell[data-i="${i}"]`);
+    if(old){
+      const el=makeCell(b,next,i);
+      old.replaceWith(el);
+      const rec=b._els.find(r=>r.i===i);
+      if(rec){ rec.el=el; rec.crop=next[0]||null; }
+      if(pop){ el.classList.add("pop"); setTimeout(()=>el.classList.remove("pop"),260); }
+      syncKingOverlay(b);
+    }
+  }
+  place();
+  if(tool==="eraser") pruneEmptyZones();   // 铲空一整块后，虚线标记跟着消失
+  select(b);
+  return true;
+}
+
+/* ================= 手工标记：丰硕 / 奇异 =================
+   自动布局是按判据算出来的，自己摆的田得自己指定哪株是丰硕、哪株是奇异。
+   形态就存在 cell[1]，和自动布局完全同构 —— 所以指标、果王窗口、预览框全都自动跟着变，
+   不需要第二套数据结构。 */
+let markQ="big";                 // 当前要刷的形态：big / odd / normal（清除）
+
+function setMarkQ(q){
+  markQ=q;
+  document.querySelectorAll(".mkseg button").forEach(b=>
+    b.classList.toggle("on", b.dataset.mark===q));
+  syncToolChip();
+}
+
+/* 给一格打标。空格、花卉、果王预留位都跳过（它们不参与丰/异判定）。
+   点已经是这个形态的格子等于取消，省得再切一次「普通」档。 */
+function markCell(b,i){
+  const c=b.cells[i];
+  if(!c||!c[0]){ toast("这格还没种作物，先种一株再打标"); return false; }
+  if(c[0]==="king") return false;
+  if(FLOWER.has(c[0])){ toast("花卉只走杂交判定，不分丰硕与奇异"); return false; }
+
+  const cur=c[1]||"normal";
+  const next = markQ==="normal" ? "normal" : (cur===markQ ? "normal" : markQ);
+  pushHistory("mark");
+  b.cells[i] = next==="normal" ? [c[0]] : [c[0],next];
+
+  /* 只重建这一格，不重画整块，避免闪 */
+  const wrap=b._wrap;
+  if(wrap){
+    const old=wrap.querySelector(`.cell[data-i="${i}"]`);
+    if(old){
+      const el=makeCell(b,b.cells[i],i);
+      old.replaceWith(el);
+      const rec=b._els.find(r=>r.i===i);
+      if(rec) rec.el=el;
+      el.classList.add("pop"); setTimeout(()=>el.classList.remove("pop"),260);
+    }
+  }
+  place(); select(b);
+  return true;
+}
+
+/* 整片刷：选区里所有已种作物一次性改成同一形态，普通档就清掉标记 */
+function markSelection(q){
+  const g=GRID[scene], r=SEL.rect;
+  if(!r) return;
+  let n=0;
+  for(let dy=0;dy<r.rows;dy++)for(let dx=0;dx<r.cols;dx++){
+    const i=(r.y+dy)*g.cols+(r.x+dx), c=g.cells[i];
+    if(!c||!c[0]||c[0]==="king"||FLOWER.has(c[0])) continue;
+    if(q==="normal"){ if(c[1]) n++; }
+    else if(c[1]!==q) n++;
+  }
+  if(!n){ toast("选区里没有需要改的标记"); return; }
+
+  pushHistory("mark");
+  for(let dy=0;dy<r.rows;dy++)for(let dx=0;dx<r.cols;dx++){
+    const i=(r.y+dy)*g.cols+(r.x+dx), c=g.cells[i];
+    if(!c||!c[0]||c[0]==="king"||FLOWER.has(c[0])) continue;
+    if(q==="normal"){ if(c[1]) g.cells[i]=[c[0]]; }
+    else if(c[1]!==q) g.cells[i]=[c[0],q];
+  }
+
+  const follow={...r};
+  redrawScene();                   // 重画会清掉选区，下面重新挂上
+  SEL.rect=follow;
+  paintSelBox(follow,false);
+  toast(`${n} 格已标为${q==="big"?"丰硕":q==="odd"?"奇异":"普通"}`);
+}
+
+/* ================= 选择 / 拖动区块 =================
+   选择模式下先在画布上拉一个矩形选区，框里的作物就是要搬的东西；松手后选区成立，
+   再按住选区内部就能整块拖走。
+   落点规则：目标区域只要有一格已经有作物，就判定不可放置 —— 红色预览 + 轻提示，松手原地不动。
+   落点超出画布时不拦截，而是贴边（整块选区永远留在画布内）。 */
+
+const selBoxEl=document.createElement("div"); selBoxEl.className="selbox"; canvas.appendChild(selBoxEl);
+const ghostEl =document.createElement("div"); ghostEl.className ="ghost";  canvas.appendChild(ghostEl);
+const selBarEl=document.createElement("div"); selBarEl.className="selbar"; canvas.appendChild(selBarEl);
+const fillPopEl=document.createElement("div"); fillPopEl.className="fillpop"; canvas.appendChild(fillPopEl);
+
+const SEL={rect:null, marquee:null, drag:null};
+let delArm=false, delTimer=null;
+
+/* 指针所在格（超出画布就夹到边上） */
+function cellAt(ev){
+  const r=canvas.getBoundingClientRect(), g=GRID[scene];
+  const x=Math.floor((ev.clientX-r.left-OX)/PITCH);
+  const y=Math.floor((ev.clientY-r.top -OY)/PITCH);
+  return {x:clamp(x,0,g.cols-1), y:clamp(y,0,g.rows-1)};
+}
+const rectOf=(a,b)=>({
+  x:Math.min(a.x,b.x), y:Math.min(a.y,b.y),
+  cols:Math.abs(a.x-b.x)+1, rows:Math.abs(a.y-b.y)+1
+});
+const inRect=(r,x,y)=>x>=r.x&&x<r.x+r.cols&&y>=r.y&&y<r.y+r.rows;
+
+/* 选区里有多少格被占、其中多少是真作物（果王预留位只是占格，不算株），还剩多少空格 */
+function selectionInfo(g,r){
+  let filled=0, plants=0;
+  for(let dy=0;dy<r.rows;dy++)for(let dx=0;dx<r.cols;dx++){
+    const c=g.cells[(r.y+dy)*g.cols+(r.x+dx)];
+    if(!c||!c[0]) continue;
+    filled++; if(CROP[c[0]]) plants++;
+  }
+  const total=r.cols*r.rows;
+  return {filled, plants, empty:total-filled, total};
+}
+
+function paintSelBox(r,dim){
+  selChipRect=r||null;
+  if(!r){ selBoxEl.classList.remove("on"); syncSelBar(null); syncToolChip(); return; }
+  const g=GRID[scene], info=selectionInfo(g,r);
+  selBoxEl.style.left  =px(OX+r.x*PITCH-5);
+  selBoxEl.style.top   =px(OY+r.y*PITCH-5);
+  selBoxEl.style.width =px(r.cols*PITCH-4+10);
+  selBoxEl.style.height=px(r.rows*PITCH-4+10);
+  const head = info.filled ? `${r.cols}×${r.rows} · ${info.plants} 株` : `${r.cols}×${r.rows} · 空白`;
+  const tail = !info.filled ? "可填充" : (info.empty ? "按住拖动 · 可补空" : "按住拖动");
+  selBoxEl.innerHTML=`<b>${head}<em>${tail}</em></b>`;
+  selBoxEl.classList.add("on");
+  selBoxEl.classList.toggle("dim",!!dim);
+  if(dim) selBarEl.style.display="none"; else syncSelBar(r);
+  syncToolChip();
+}
+
+/* 选区操作条：小胶囊固定在选区框右上角内部，
+   宁可压住一格选中的作物，也不压住选区外的地块 —— 用户正在看的是框外那块地。
+   按钮按内容给：有作物 → 删除；有空格 → 填充（空选区还多一个 ✕ 退出口）。 */
+function syncSelBar(r){
+  if(!r || tool!=="select" || SEL.marquee){ selBarEl.style.display="none"; closeFillPop(); return; }
+  const info=selectionInfo(GRID[scene],r);
+  selBarEl.style.display="flex";
+
+  let html="";
+  if(info.empty>0){
+    html += info.filled>0
+      ? `<button data-act="fill" title="把选区里空着的 ${info.empty} 格种满">补空 ${info.empty}</button>`
+      : `<button data-act="fill" title="给这片空地选一个作物种满">填充 ▾</button>`;
+  }
+  if(info.filled>0){
+    if(scene==="crop"){
+      html += `<button data-act="mk" data-q="big" title="把选区里的作物全部标成丰硕">丰</button>`;
+      html += `<button data-act="mk" data-q="odd" title="把选区里的作物全部标成奇异">异</button>`;
+    }
+    html += delArm
+      ? `<button class="confirm" data-act="del">确认删除？</button>`
+      : `<button data-act="del" title="删除选区内的 ${info.filled} 格作物（Delete 键可直接删）">删除</button>`;
+  }
+  if(!info.filled){
+    html += `<button data-act="close" title="不填充，取消选区（Esc）">✕</button>`;
+  }
+  selBarEl.innerHTML=html;
+
+  selBarEl.style.left = px(OX+(r.x+r.cols)*PITCH-2);
+  selBarEl.style.top  = px(OY+r.y*PITCH-5+3);
+  if(fillPopEl.classList.contains("on")) positionFillPop();
+}
+
+/* 填充面板：列出当前场景能种的品种，点一个就把选区里空着的格种满 */
+function openFillPop(){
+  if(!SEL.rect) return;
+  resetArm();
+  const list=Object.keys(CROP).filter(k=>FLOWER.has(k)===(scene==="flower"));
+  fillPopEl.innerHTML =
+    `<div class="fp-h">填充${scene==="flower"?"花卉":"作物"}<i>${SEL.rect.cols}×${SEL.rect.rows} · 空 ${selectionInfo(GRID[scene],SEL.rect).empty} 格</i></div>`+
+    `<div class="fp-grid">${list.map(k=>
+      `<div class="fp-i${k===paintCrop?" on":""}" data-crop="${k}" title="${CROP[k].n}">
+         <span class="sw" style="background:${CROP[k].c}"></span>${CROP[k].n}
+       </div>`).join("")}</div>`;
+  fillPopEl.classList.add("on");
+  positionFillPop();
+}
+
+function closeFillPop(){ fillPopEl.classList.remove("on"); }
+
+/* 优先挂在选区框下方（不遮住要填的地），下方放不下就翻到上方，再不行才压在框内 */
+function positionFillPop(){
+  fillPopEl.style.left="0px"; fillPopEl.style.top="0px";
+  const w=fillPopEl.offsetWidth, h=fillPopEl.offsetHeight;
+  const r=SEL.rect;
+  if(!r) return;
+  const boxL=OX+r.x*PITCH-5, boxT=OY+r.y*PITCH-5;
+  const boxR=boxL+r.cols*PITCH-4+10, boxB=boxT+r.rows*PITCH-4+10;
+
+  let left=clamp(boxR-w, 4, Math.max(4, canvas.clientWidth-w-6));
+  let top=boxB+6;
+  if(top+h > canvas.clientHeight-6) top=boxT-h-6;          // 下方不够 → 上方
+  if(top<4) top=clamp(boxB-h-6, 4, Math.max(4, canvas.clientHeight-h-6));  // 上下都挤 → 框内
+
+  fillPopEl.style.left=px(left);
+  fillPopEl.style.top =px(top);
+}
+
+/* 用某个品种把选区里的空格填满（不覆盖已有作物），填完选区保留，方便接着调整 */
+function fillSelection(cropId){
+  const g=GRID[scene], r=SEL.rect;
+  if(!r || !CROP[cropId]) return;
+  if(FLOWER.has(cropId)!==(scene==="flower")) return;   // 场景隔离
+  const info=selectionInfo(g,r);
+  closeFillPop();
+  if(!info.empty){ toast("选区里没有空格"); return; }
+
+  pushHistory("fill");
+  for(let dy=0;dy<r.rows;dy++)for(let dx=0;dx<r.cols;dx++){
+    const i=(r.y+dy)*g.cols+(r.x+dx);
+    const c=g.cells[i];
+    if(!c||!c[0]) g.cells[i]=[cropId];     // 只补空，不动已有作物
+  }
+
+  paintCrop=cropId;                        // 画笔跟着变成刚填的品种
+  syncPalette();
+
+  const follow={...r};
+  redrawScene();                           // 重画会清掉选区，下面重新挂上
+  SEL.rect=follow;
+  paintSelBox(follow,false);
+
+  const used=blocks.filter(b=>b.scene==="crop").reduce((s,b)=>s+areaOf(b),0);
+  const over=scene==="crop" ? used-BUDGET : 0;
+  toast(over>0
+    ? `已填充 ${info.empty} 格 · ${CROP[cropId].n}，耕地超出上限 ${over} 格`
+    : `已填充 ${info.empty} 格 · ${CROP[cropId].n}`);
+}
+
+/* 让左侧调色板的选中态跟上 paintCrop */
+function syncPalette(){
+  document.querySelectorAll(".crop").forEach(x=>
+    x.classList.toggle("on", x.dataset.crop===paintCrop));
+}
+
+/* 防误触：删除要按两下（第一下变成「确认删除」，2.6s 内没确认就自动收回）。
+   Delete / Backspace 键是明确的动作，一下就直接删。 */
+function armDelete(){
+  delArm=true;
+  clearTimeout(delTimer);
+  if(SEL.rect) syncSelBar(SEL.rect);
+  delTimer=setTimeout(()=>{ delArm=false; if(SEL.rect) syncSelBar(SEL.rect); },2600);
+}
+
+function resetArm(){
+  delArm=false;
+  clearTimeout(delTimer);
+}
+
+function deleteSelection(){
+  const g=GRID[scene], r=SEL.rect;
+  if(!r) return;
+  const info=selectionInfo(g,r);
+  resetArm();
+  closeFillPop();
+  if(!info.filled){ toast("选区是空的，没有可删除的作物"); return; }   // 保留选区，接着填充也行
+
+  pushHistory("del");
+  for(let dy=0;dy<r.rows;dy++)for(let dx=0;dx<r.cols;dx++){
+    const i=(r.y+dy)*g.cols+(r.x+dx);
+    const c=g.cells[i];
+    if(c&&c[0]) g.cells[i]=[];      // 只清有内容的格，空格保持原样
+  }
+  dropZonesIn(r);                   // 整个布局被删掉了，虚线框也别留着
+  clearSel();
+  redrawScene();
+  toast(`已删除 ${info.filled} 格 · ${info.plants} 株`);
+}
+
+function paintGhost(r,chk){
+  const g=GRID[scene];
+  const top=OY+r.y*PITCH-4;
+  const h=r.rows*PITCH-4+8;
+  ghostEl.style.left  =px(OX+r.x*PITCH-4);
+  ghostEl.style.top   =px(top);
+  ghostEl.style.width =px(r.cols*PITCH-4+8);
+  ghostEl.style.height=px(h);
+  ghostEl.classList.add("on");
+  ghostEl.classList.toggle("bad",!chk.ok);
+  /* 贴底时气泡翻到上方，别被画布裁掉 */
+  const flip = top+h > OY+g.rows*PITCH-26;
+  ghostEl.innerHTML=`<div class="gco${flip?" top":""}">${
+    chk.ok?"可以放置 · 松手落位":`目标有 ${chk.blocked} 格作物`}</div>`;
+}
+
+function hideGhost(){ ghostEl.classList.remove("on","bad"); }
+
+/* 选区内已经占格的重叠不算冲突：自己挪自己，天经地义 */
+function checkDrop(g,from,to){
+  let blocked=0;
+  for(let dy=0;dy<from.rows;dy++)for(let dx=0;dx<from.cols;dx++){
+    const tx=to.x+dx, ty=to.y+dy;
+    if(inRect(from,tx,ty)) continue;
+    const c=g.cells[ty*g.cols+tx];
+    if(c&&c[0]) blocked++;
+  }
+  return {ok:blocked===0, blocked};
+}
+
+/* 把 from 矩形里的内容搬到 to：先清掉源区（不含与目标重叠的部分），再写目标 */
+function moveRect(g,from,to){
+  const buf=[];
+  for(let dy=0;dy<from.rows;dy++)for(let dx=0;dx<from.cols;dx++){
+    const c=g.cells[(from.y+dy)*g.cols+(from.x+dx)];
+    buf.push(c?c.slice():[]);
+  }
+  for(let dy=0;dy<from.rows;dy++)for(let dx=0;dx<from.cols;dx++){
+    const sx=from.x+dx, sy=from.y+dy;
+    if(!inRect(to,sx,sy)) g.cells[sy*g.cols+sx]=[];
+  }
+  for(let dy=0;dy<from.rows;dy++)for(let dx=0;dx<from.cols;dx++){
+    g.cells[(to.y+dy)*g.cols+(to.x+dx)]=buf[dy*from.cols+dx];
+  }
+}
+
+/* 规划标记跟着内容走：整块搬走时虚线框一起平移；
+   只搬走一块田的一大半时，标记已经对不上了，直接撤掉；零星搬几株则保留。 */
+function rectOverlapArea(a,b){
+  const w=Math.min(a.x+a.cols,b.x+b.cols)-Math.max(a.x,b.x);
+  const h=Math.min(a.y+a.rows,b.y+b.rows)-Math.max(a.y,b.y);
+  return (w>0&&h>0) ? w*h : 0;
+}
+
+/* 标记覆盖的多半内容没了，标记就没意义了：搬走一半、删掉一半都按这个判 */
+function dropZonesIn(rect){
+  const list=zones[scene];
+  for(let i=list.length-1;i>=0;i--){
+    const z=list[i];
+    const ov=rectOverlapArea(rect,z);
+    if(ov && ov >= z.cols*z.rows*0.5) list.splice(i,1);
+  }
+}
+
+/* 橡皮一格格铲空一整块时，标记也别剩个空壳 */
+function pruneEmptyZones(){
+  const g=GRID[scene], list=zones[scene];
+  let changed=false;
+  for(let i=list.length-1;i>=0;i--){
+    const z=list[i];
+    let any=false;
+    for(let dy=0;dy<z.rows&&!any;dy++)for(let dx=0;dx<z.cols;dx++){
+      const c=g.cells[(z.y+dy)*g.cols+(z.x+dx)];
+      if(c&&c[0]){ any=true; break; }
+    }
+    if(!any){ list.splice(i,1); changed=true; }
+  }
+  if(changed) renderZones();
+}
+
+function followZones(from,to){
+  const dx=to.x-from.x, dy=to.y-from.y;
+  const list=zones[scene];
+  for(let i=list.length-1;i>=0;i--){
+    const z=list[i];
+    const ov=rectOverlapArea(from,z);
+    if(!ov) continue;
+    const contained = z.x>=from.x && z.y>=from.y &&
+                      z.x+z.cols<=from.x+from.cols && z.y+z.rows<=from.y+from.rows;
+    if(contained){
+      z.x+=dx; z.y+=dy;
+    }else if(ov >= z.cols*z.rows*0.5){
+      list.splice(i,1);
+    }
+  }
+}
+
+function clearSel(){
+  SEL.rect=null; SEL.marquee=null; SEL.drag=null;
+  resetArm();
+  closeFillPop();
+  paintSelBox(null); hideGhost();
+  document.body.classList.remove("selhint","selgrab");
+}
+
+/* 操作条 & 填充面板：按下时别让画布把事件当成「开始拖选区」 */
+selBarEl.addEventListener("pointerdown",ev=>ev.stopPropagation());
+fillPopEl.addEventListener("pointerdown",ev=>ev.stopPropagation());
+
+selBarEl.addEventListener("click",ev=>{
+  ev.stopPropagation();
+  const btn=ev.target.closest?ev.target.closest("[data-act]"):null;
+  if(!btn || !SEL.rect) return;
+  const act=btn.dataset.act;
+  if(act==="fill"){
+    if(fillPopEl.classList.contains("on")) closeFillPop(); else openFillPop();
+    return;
+  }
+  if(act==="close"){ clearSel(); return; }
+  if(act==="mk"){ markSelection(btn.dataset.q); return; }
+  if(delArm) deleteSelection();
+  else armDelete();
+});
+
+fillPopEl.addEventListener("click",ev=>{
+  ev.stopPropagation();
+  const it=ev.target.closest?ev.target.closest(".fp-i"):null;
+  if(!it) return;
+  fillSelection(it.dataset.crop);
+});
+
+/* ---- 指针事件：按下 → 拉框 / 抓选区，抬起 → 定选区 / 落位 ---- */
+canvas.addEventListener("pointerdown",ev=>{
+  if(tool!=="select" || ev.button!==0) return;
+  if(ev.target.closest&&ev.target.closest(".selbar,.fillpop")) return;
+  if(SEL.marquee||SEL.drag) return;
+  hideTip();
+  closeFillPop();
+  const p=cellAt(ev);
+  try{ canvas.setPointerCapture(ev.pointerId); }catch(_){}
+  ev.preventDefault();
+
+  /* 点在已有选区内 → 起拖（空选区没什么可拖，当成重新框选） */
+  if(SEL.rect && inRect(SEL.rect,p.x,p.y) && selectionInfo(GRID[scene],SEL.rect).filled){
+    SEL.drag={gx:p.x-SEL.rect.x, gy:p.y-SEL.rect.y,
+              from:{...SEL.rect}, to:{...SEL.rect}, ok:true, blocked:0};
+    paintSelBox(SEL.rect,true);
+    paintGhost(SEL.rect,{ok:true,blocked:0});
+    document.body.classList.add("selgrab");
+    return;
+  }
+  SEL.rect=null;
+  resetArm();
+  SEL.marquee={a:p,b:p};
+  paintSelBox(rectOf(p,p),false);
+});
+
+canvas.addEventListener("pointermove",ev=>{
+  if(tool!=="select") return;
+  const g=GRID[scene], p=cellAt(ev);
+
+  if(SEL.marquee){
+    SEL.marquee.b=p;
+    paintSelBox(rectOf(SEL.marquee.a,p),false);
+    return;
+  }
+  if(SEL.drag){
+    const d=SEL.drag;
+    /* 贴边：选区整块留在画布内，不给出「超出边界」的死状态 */
+    d.to={
+      x:clamp(p.x-d.gx, 0, Math.max(0,g.cols-d.from.cols)),
+      y:clamp(p.y-d.gy, 0, Math.max(0,g.rows-d.from.rows)),
+      cols:d.from.cols, rows:d.from.rows
+    };
+    const chk=checkDrop(g,d.from,d.to);
+    d.ok=chk.ok; d.blocked=chk.blocked;
+    paintGhost(d.to,chk);
+    return;
+  }
+  document.body.classList.toggle("selhint", !!(SEL.rect&&inRect(SEL.rect,p.x,p.y)));
+});
+
+canvas.addEventListener("pointerleave",()=>document.body.classList.remove("selhint"));
+
+canvas.addEventListener("pointerup",ev=>{
+  if(tool!=="select") return;
+  const g=GRID[scene];
+
+  /* 1. 拉框结束 → 选出一块区域（空选区也成立：右上角会给出「填充」） */
+  if(SEL.marquee){
+    const r=rectOf(SEL.marquee.a,SEL.marquee.b);
+    SEL.marquee=null;
+    const info=selectionInfo(g,r);
+    if(!info.filled && r.cols*r.rows<2){   // 单击空格 = 取消选区，不弹一排按钮
+      clearSel();
+      return;
+    }
+    SEL.rect=r;
+    paintSelBox(r,false);
+    if(!info.filled) toast(`空白选区 ${r.cols}×${r.rows} · 点「填充」种作物，✕ 或 Esc 取消`);
+    return;
+  }
+
+  /* 2. 拖动结束 → 落位或退回 */
+  if(SEL.drag){
+    const d=SEL.drag;
+    SEL.drag=null;
+    document.body.classList.remove("selgrab");
+
+    if(!d.ok){
+      paintSelBox(d.from,false);
+      hideGhost();
+      selBoxEl.classList.remove("flash");
+      void selBoxEl.offsetWidth;
+      selBoxEl.classList.add("flash");
+      toast(`目标区域有 ${d.blocked} 格作物，无法放置`);
+      return;
+    }
+    hideGhost();
+
+    const info=selectionInfo(g,d.from);
+    if(!info.filled){ paintSelBox(d.from,false); return; }   // 空选区没什么可搬的
+    if(d.to.x===d.from.x && d.to.y===d.from.y){ paintSelBox(d.from,false); return; }
+
+    pushHistory("move");
+    moveRect(g,d.from,d.to);
+    followZones(d.from,d.to);      // 虚线标记跟着一起走    const follow={...d.to};
+    redrawScene();                 // 重画会清掉选区，下面重新挂上
+    SEL.rect=follow;
+    paintSelBox(follow,false);
+    toast(`已移动 ${info.filled} 格 · ${info.plants} 株`);
+    return;
+  }
+});
+
+canvas.addEventListener("pointercancel",()=>{
+  if(tool!=="select") return;
+  SEL.marquee=null; SEL.drag=null;
+  if(SEL.rect) paintSelBox(SEL.rect,false); else paintSelBox(null);
+  hideGhost(); document.body.classList.remove("selgrab");
+});
+
+/* ================= 撤销 / 重做 =================
+   快照整个工作区：两张网格 + 虚线标记 + 标题。每次变更前压栈。
+   连续同类操作（拖动涂一格、连点标记）在 900ms 内合并成一步 ——
+   否则涂一片地要按几十次撤销，撤销就没法用了。 */
+const HIST_LIMIT=80;
+const HIST={undo:[],redo:[],lock:false,last:{tag:null,t:0}};
+
+const snapCells=g=>g.cells.map(c=>c?c.slice():null);
+
+function snapshot(){
+  return {
+    dim:[GRID.crop.cols, GRID.crop.rows],
+    doc:document.getElementById("doc-name").textContent,
+    crop:{cells:snapCells(GRID.crop), zones:zones.crop.map(z=>({...z}))},
+    flower:{cells:snapCells(GRID.flower), zones:zones.flower.map(z=>({...z}))}
+  };
+}
+
+/* 快照的画布尺寸可能和现在不同（窗口改过），按左上角对齐重映射 */
+function fitCellsTo(src,scols,srows,cols,rows){
+  const out=Array.from({length:cols*rows},()=>[]);
+  if(!Array.isArray(src)) return out;
+  for(let y=0;y<Math.min(rows,srows);y++){
+    for(let x=0;x<Math.min(cols,scols);x++){
+      const c=src[y*scols+x];
+      if(c&&c[0]) out[y*cols+x]=c.slice();
+    }
+  }
+  return out;
+}
+
+/* 标记框跟着一起夹到画布内，越界部分裁掉而不是留个框在外面 */
+const fitZones=(list,g)=>(list||[])
+  .filter(z=>z && z.x<g.cols && z.y<g.rows)
+  .map(z=>({...z,
+    cols:Math.max(1,Math.min(z.cols, g.cols-z.x)),
+    rows:Math.max(1,Math.min(z.rows, g.rows-z.y))
+  }));
+
+function applySnap(s){
+  HIST.lock=true;
+  ["crop","flower"].forEach(k=>{
+    const g=GRID[k], d=s[k]||{cells:[],zones:[]};
+    const same = d.cells.length===g.cols*g.rows && s.dim[0]===g.cols && s.dim[1]===g.rows;
+    g.cells = same ? d.cells.map(c=>c?c.slice():null)
+                   : fitCellsTo(d.cells, s.dim[0], s.dim[1], g.cols, g.rows);
+    zones[k] = fitZones(d.zones, g);
+  });
+  document.getElementById("doc-name").textContent =
+    s.doc || (scene==="crop"?"作物耕作区":"花卉耕作区");
+  clearSel();
+  redrawScene();
+  select(GRID[scene]);
+  HIST.lock=false;
+  syncHistUI();
+  markDirty();
+}
+
+function pushHistory(tag){
+  if(HIST.lock) return;
+  const now=Date.now();
+  if(tag && HIST.last.tag===tag && now-HIST.last.t<900){ HIST.last.t=now; return; }
+  HIST.last={tag:tag||null, t:now};
+  HIST.undo.push(snapshot());
+  if(HIST.undo.length>HIST_LIMIT) HIST.undo.shift();
+  HIST.redo.length=0;
+  syncHistUI();
+}
+
+function syncHistUI(){
+  const u=document.getElementById("undo-btn"), r=document.getElementById("redo-btn");
+  if(u) u.disabled=!HIST.undo.length;
+  if(r) r.disabled=!HIST.redo.length;
+}
+
+function undo(){
+  if(!HIST.undo.length){ toast("没有可撤销的操作"); return; }
+  HIST.redo.push(snapshot());
+  const s=HIST.undo.pop();
+  HIST.last={tag:null,t:0};
+  applySnap(s);
+  toast(`已撤销 · 还剩 ${HIST.undo.length} 步`);
+}
+
+function redo(){
+  if(!HIST.redo.length){ toast("没有可重做的操作"); return; }
+  HIST.undo.push(snapshot());
+  const s=HIST.redo.pop();
+  HIST.last={tag:null,t:0};
+  applySnap(s);
+  toast("已重做");
+}
+
+/* ================= 本地保存 =================
+   自动存：任何改动 700ms 后落盘，顶栏那行「已保存 hh:mm」是真状态，不是装饰。
+   手动存：右上「保存」立刻写一次。打开页面时若无存档就是新画布。 */
+const DOC_KEY="xbgd.doc";
+const SAVE={timer:null, dirty:false, at:null};
+
+function hm(ts){
+  const d=new Date(ts||Date.now());
+  return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+}
+
+function paintSaveState(saved){
+  const tx=document.getElementById("save-tx");
+  if(!tx) return;
+  let label;
+  if(saved) label = SAVE.at ? `· 已保存 ${hm(SAVE.at)}` : "· 已保存";
+  else label = SAVE.at ? "· 有未保存改动" : "· 尚未保存";
+  tx.textContent=label;
+  tx.classList.toggle("dirty", !saved && !!SAVE.at);
+}
+
+function docState(){
+  return {
+    v:1, savedAt:Date.now(),
+    dim:[GRID.crop.cols, GRID.crop.rows],
+    budget:BUDGET,
+    doc:document.getElementById("doc-name").textContent,
+    crop:{cells:GRID.crop.cells, zones:zones.crop},
+    flower:{cells:GRID.flower.cells, zones:zones.flower}
+  };
+}
+
+function writeDoc(){
+  try{
+    const st=docState();
+    localStorage.setItem(DOC_KEY, JSON.stringify(st));
+    SAVE.at=st.savedAt;
+    SAVE.dirty=false;
+    paintSaveState(true);
+    return true;
+  }catch(e){
+    paintSaveState(false);
+    return false;
+  }
+}
+
+function markDirty(){
+  if(HIST.lock) return;
+  SAVE.dirty=true;
+  paintSaveState(false);
+  clearTimeout(SAVE.timer);
+  SAVE.timer=setTimeout(writeDoc,700);
+}
+
+/* 打开页面时接着上次的田；尺寸和现在不一致就按左上角对齐 */
+function restoreDoc(){
+  let st=null;
+  try{ st=JSON.parse(localStorage.getItem(DOC_KEY)||"null"); }catch(e){}
+  if(!st || !st.crop || !Array.isArray(st.dim) || !(st.dim[0]>0)){ paintSaveState(false); return false; }
+  try{
+    const [sc,sr]=st.dim;
+    GRID.crop.cells  =fitCellsTo((st.crop||{}).cells||[], sc,sr, GRID.crop.cols,  GRID.crop.rows);
+    GRID.flower.cells=fitCellsTo((st.flower||{}).cells||[], sc,sr, GRID.flower.cols,GRID.flower.rows);
+    zones.crop  =fitZones((st.crop||{}).zones,  GRID.crop);
+    zones.flower=fitZones((st.flower||{}).zones,GRID.flower);
+    if(Number.isFinite(st.budget)) setBudget(st.budget);
+    document.getElementById("doc-name").textContent = st.doc || "作物耕作区";
+    SAVE.at=st.savedAt||Date.now();
+    HIST.undo.length=0; HIST.redo.length=0;   // 存档没有「上一步」，别撤销回空画布
+    HIST.last={tag:null,t:0};
+    clearSel();
+    redrawScene();
+    select(GRID[scene]);
+    paintSaveState(true);
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ================= 方案库 =================
+   一整套画布（作物 + 花田 + 标记）存下来，点条目整块还原。
+   和「地块模板」不同：模板是往空地上盖一小块，方案是整幅替换。 */
+const PLAN_KEY="xbgd.plans", PLAN_MAX=20;
+let PLANS=[], curPlan=null, planArm=null, planArmTimer=null;
+
+const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+
+function planPlants(p){
+  const cnt=g=>{
+    let n=0;
+    ((g&&g.cells)||[]).forEach(c=>{ if(c&&c[0]&&CROP[c[0]]) n++; });
+    return n;
+  };
+  return cnt(p.crop)+cnt(p.flower);
+}
+
+function loadPlans(){
+  try{
+    const v=JSON.parse(localStorage.getItem(PLAN_KEY)||"[]");
+    PLANS=Array.isArray(v)?v.filter(p=>p&&p.id&&p.crop&&p.flower&&Array.isArray(p.dim)):[];
+  }catch(e){ PLANS=[]; }
+  renderPlans();
+}
+
+function persistPlans(){
+  try{ localStorage.setItem(PLAN_KEY, JSON.stringify(PLANS)); return true; }
+  catch(e){ toast("本地存不下了，先删掉几个旧方案再存"); return false; }
+}
+
+function resetPlanArm(){
+  planArm=null;
+  clearTimeout(planArmTimer);
+  renderPlans();
+}
+
+function renderPlans(){
+  const box=document.getElementById("plan-list"), cnt=document.getElementById("plan-count");
+  if(cnt) cnt.textContent=`${PLANS.length} 个`;
+  if(!box) return;
+  if(!PLANS.length){
+    box.innerHTML=`<div class="plan-empty">还没有保存的方案。摆好一片田，点顶栏「另存为方案」存一套，之后能一键切回来对比。</div>`;
+    return;
+  }
+  box.innerHTML=PLANS.map(p=>{
+    const ts=p.ts||Date.now(), d=new Date(ts);
+    const stamp=`${d.getMonth()+1}-${String(d.getDate()).padStart(2,"0")} ${hm(ts)}`;
+    const del = planArm===p.id
+      ? `<span class="x arm" data-del="${p.id}" title="再点一次确认删除">删？</span>`
+      : `<span class="x" data-del="${p.id}" title="删除这个方案">✕</span>`;
+    return `<div class="plan${p.id===curPlan?" on":""}" data-id="${p.id}">
+      <div class="tx"><b>${esc(p.name||"未命名")}</b><s>${p.dim[0]}×${p.dim[1]} · ${planPlants(p)} 株 · ${stamp}</s></div>
+      ${del}
+    </div>`;
+  }).join("");
+}
+
+function deletePlan(id){
+  const p=PLANS.find(x=>x.id===id);
+  if(!p) return;
+  PLANS=PLANS.filter(x=>x.id!==id);
+  if(curPlan===id) curPlan=null;
+  persistPlans();
+  renderPlans();
+  toast(`已删除方案「${p.name}」`);
+}
+
+function savePlan(name){
+  const nm=(name||"").trim().slice(0,18) || `方案 ${PLANS.length+1}`;
+  /* 必须深拷贝：存引用的话，之后继续在画布上种地会把方案里的内容一起改掉 */
+  const st={
+    id:"p"+Date.now().toString(36), name:nm, ts:Date.now(),
+    dim:[GRID.crop.cols, GRID.crop.rows], budget:BUDGET,
+    crop:{cells:snapCells(GRID.crop), zones:zones.crop.map(z=>({...z}))},
+    flower:{cells:snapCells(GRID.flower), zones:zones.flower.map(z=>({...z}))}
+  };
+  if(!planPlants(st)){ toast("画布还是空的，先种点东西再存"); return false; }
+  PLANS.unshift(st);
+  if(PLANS.length>PLAN_MAX) PLANS.length=PLAN_MAX;
+  curPlan=st.id;
+  if(!persistPlans()){
+    PLANS=PLANS.filter(p=>p.id!==st.id);
+    curPlan=null; renderPlans();
+    return false;
+  }
+  document.getElementById("doc-name").textContent=nm;
+  markDirty();
+  renderPlans();
+  toast(`已保存方案「${nm}」· 左侧点一下即可切回`);
+  return true;
+}
+
+function applyPlan(id){
+  const p=PLANS.find(x=>x.id===id);
+  if(!p) return;
+  pushHistory("plan");
+  const [sc,sr]=p.dim;
+  GRID.crop.cells  =fitCellsTo((p.crop||{}).cells||[], sc,sr, GRID.crop.cols,  GRID.crop.rows);
+  GRID.flower.cells=fitCellsTo((p.flower||{}).cells||[], sc,sr, GRID.flower.cols,GRID.flower.rows);
+  zones.crop  =fitZones((p.crop||{}).zones,  GRID.crop);
+  zones.flower=fitZones((p.flower||{}).zones,GRID.flower);
+  if(Number.isFinite(p.budget)) setBudget(p.budget);
+
+  curPlan=id;
+  document.getElementById("doc-name").textContent=p.name;
+  clearSel();
+  redrawScene();
+  select(GRID[scene]);
+  markDirty();
+  renderPlans();
+
+  const cut = sc!==GRID.crop.cols || sr!==GRID.crop.rows;
+  toast(cut ? `已切到「${p.name}」· 画布尺寸不同，越界部分已裁掉` : `已切到「${p.name}」`);
+}
+
+/* ================= 导出 PNG =================
+   用离屏 canvas 重画一遍，而不是截 DOM 图：这样格线、丰/异框、虚线标记
+   都能按两倍分辨率清晰落到 PNG 上，也不受滚动位置影响。 */
+function exportPNG(download=true){
+  const g=GRID[scene], S=2;
+  const W=OX*2+g.cols*PITCH, H=OY+g.rows*PITCH+34;
+  const cv=document.createElement("canvas");
+  cv.width=Math.round(W*S); cv.height=Math.round(H*S);
+  const c=cv.getContext("2d");
+  if(!c) return null;
+  c.scale(S,S);
+
+  c.fillStyle="#f7f5ee"; c.fillRect(0,0,W,H);
+  c.textBaseline="alphabetic";
+  c.fillStyle="#2f2b22";
+  c.font="500 12px 'Microsoft YaHei','Segoe UI',sans-serif";
+  c.fillText(`${g.name} · ${g.cols}×${g.rows} · 已种 ${areaOf(g)} 格`, OX, 17);
+
+  for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){
+    const cell=g.cells[y*g.cols+x]||[];
+    const L=OX+x*PITCH, T=OY+y*PITCH, w=PITCH-4, h=PITCH-4;
+    if(cell[0]==="king"){
+      c.save(); c.setLineDash([4,3]); c.strokeStyle="#8a6bb0"; c.lineWidth=1.2;
+      c.strokeRect(L+.5,T+.5,w,h); c.restore(); continue;
+    }
+    if(!cell[0]){
+      c.save(); c.strokeStyle="#e6e1d3"; c.lineWidth=1;
+      c.strokeRect(L+.5,T+.5,w,h); c.restore(); continue;
+    }
+    const q=cell[1]||"normal";
+    c.fillStyle=CROP[cell[0]].c;
+    c.fillRect(L,T,w,h);
+    if(q==="big"||q==="odd"){
+      const gold=q==="big";
+      c.strokeStyle=gold?"#c49a34":"#8a6bb0";
+      c.lineWidth=2.5;
+      c.strokeRect(L+1.25,T+1.25,w-2.5,h-2.5);
+      c.fillStyle=gold?"#7d5c12":"#5d4a86";
+      c.font="500 9px 'Microsoft YaHei',sans-serif";
+      c.textAlign="center";
+      c.fillText(gold?"丰":"异", L+w/2, T+h-8);
+      c.textAlign="start";
+    }
+  }
+
+  zones[scene].forEach(z=>{
+    c.save();
+    c.setLineDash([5,4]); c.strokeStyle="rgba(47,74,36,.55)"; c.lineWidth=1.4;
+    c.strokeRect(OX+z.x*PITCH-3, OY+z.y*PITCH-3, z.cols*PITCH+2, z.rows*PITCH+2);
+    c.restore();
+
+    /* 贴顶的标记框，标签翻到框下方，免得压住标题；其余照旧在框上方 */
+    const lx=OX+z.x*PITCH-3;
+    const ly=(z.y===0) ? OY+(z.y+z.rows)*PITCH+10 : OY+z.y*PITCH-7;
+    c.font="500 9.5px 'Microsoft YaHei',sans-serif";
+    const lw=c.measureText(z.label).width;
+    c.fillStyle="rgba(247,245,238,.9)";
+    c.fillRect(lx-2, ly-9, lw+4, 12);
+    c.fillStyle="rgba(47,74,36,.85)";
+    c.fillText(z.label, lx, ly);
+  });
+
+  /* 底部说明：窄画布（列数少）时按宽度缩字号，别让字冲出图外 */
+  c.fillStyle="#8c8577";
+  const foot=`金框 丰硕 · 紫框 奇异 · 虚线 规划 · 导出 ${hm(Date.now())}`;
+  const maxW=W-OX*2;
+  let fs=11;
+  c.font=`${fs}px 'Microsoft YaHei',sans-serif`;
+  const fw=c.measureText(foot).width;
+  if(fw>maxW){
+    fs=Math.max(6.5, fs*maxW/fw);
+    c.font=`${fs}px 'Microsoft YaHei',sans-serif`;
+  }
+  c.fillText(foot, OX, OY+g.rows*PITCH+20);
+
+  const d=new Date(), pad=n=>String(n).padStart(2,"0");
+  const nm=`星布谷地-${scene==="crop"?"作物田":"花田"}-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.png`;
+  if(download){
+    const url=cv.toDataURL("image/png");
+    const a=document.createElement("a");
+    a.href=url; a.download=nm;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(`已导出 PNG · ${g.cols}×${g.rows} 画布`);
+  }
+  return cv;
+}
+/* ================= 界面切换 ================= */
+function setScene(s){
+  scene=s;
+  document.body.classList.remove("s-crop","s-flower");
+  document.body.classList.add("s-"+s);
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.scene===s));
+
+  hideTip();
+
+  /* 画笔跟着场景走：换到花田自动换成雏菊，换回作物自动换回番茄 */
+  const wantFlower = s==="flower";
+  if(FLOWER.has(paintCrop)!==wantFlower){
+    paintCrop = wantFlower ? "daisy" : "tomato";
+    document.querySelectorAll(".crop").forEach(x=>
+      x.classList.toggle("on", x.dataset.crop===paintCrop));
+    setTool(tool==="move"?"brush":tool);
+  }
+
+  if(wantFlower && tool==="mark") setTool("brush");   // 花田没有丰硕/奇异判定
+
+  redrawScene();
+
+  document.getElementById("doc-name").textContent =
+    s==="crop" ? "作物耕作区" : "花卉耕作区";
+
+  select(GRID[s]);
+}
+
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click",()=>{
+    if(t.dataset.scene!==scene) setScene(t.dataset.scene);
+  });
+});
+
+/* ================= 自动布局：奇异求解器 =================
+   两个构造种子（条纹 / 点阵）+ 增量模拟退火。
+   目标函数：株数×1000 − 不达标株×20000 − 同类邻居总数×wSame + 异类种类×TYPE_W
+   「不达标」= 该株周围 8 格一个异类都没有（奇异判定的门槛只有「存在异类」）。 */
+
+const CROP_IDS=["rice","wheat","chili","tomato","cabbage","corn","potato",
+                "eggplant","carrot","cucumber","melon","pineapple","strawberry"];
+const MATE_CAP=8;
+/* 异类种类奖励：种类越多出奇异概率越高，但权重远小于一株（1000），
+   所以只会「在不牺牲株数的前提下多铺几种」，不会为了凑种类牺牲产量。 */
+const TYPE_W=40;
+
+const PC=new Uint8Array(256);
+for(let i=1;i<256;i++) PC[i]=PC[i>>1]+(i&1);
+
+/* 在 n 格里挑一个合适的矩形：浪费格少、接近正方、优先横放 */
+function pickSize(n){
+  let best=null;
+  for(let w=2;w<=n;w++){
+    const h=Math.ceil(n/w), waste=w*h-n;
+    const ratio=Math.max(w,h)/Math.min(w,h);
+    const cost=waste*7+(ratio-1)*1.6+(w<h?.6:0);
+    if(!best||cost<best.cost) best={w,h,waste,cost};
+  }
+  return best;
+}
+
+function buildNeighbours(W,H,n){
+  const NB=new Array(W*H);
+  for(let i=0;i<W*H;i++){
+    const x=i%W, y=Math.floor(i/W), a=[];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy) continue;
+      const nx=x+dx, ny=y+dy;
+      if(nx<0||ny<0||nx>=W||ny>=H) continue;
+      const j=ny*W+nx;
+      if(j>=n) continue;              // 缺角格不是耕地，也不参与邻域
+      a.push(j);
+    }
+    NB[i]=a;
+  }
+  return NB;
+}
+
+function seedBoard(mode,W,H,n,k){
+  const b=new Int8Array(W*H).fill(-1);
+  for(let i=0;i<n;i++){
+    const x=i%W, y=Math.floor(i/W);
+    if(mode==="dot"){
+      const xo=x%2, yo=y%2;
+      if(xo===0&&yo===0) b[i]=0;                       // 目标只占行列皆偶
+      else b[i]=1+(((xo+2*yo-1)%k)+k)%k;               // 其余按三类铺陪种
+    }else if(mode==="lattice"){
+      /* 每 3 行 3 列放一个陪种：一个陪种能覆盖周围 8 格，
+         其余 8/9 的格子都当目标，密植且每株都有异类邻居 */
+      const on=(x%3===0&&y%3===0);
+      b[i]= on ? 1+(((x/3)+(y/3))%k) : 0;
+    }else{
+      if(y%2===0){                                     // 目标整行
+        const corner=(y===0||y===H-1)&&(x===0||x===W-1);
+        b[i]= corner ? 1+((x===0?0:1)%k) : 0;          // 四角留给陪种
+      }else{
+        b[i]=1+((x+((y>>1)%2))%k);                     // 陪种行错位一个周期
+      }
+    }
+  }
+  return b;
+}
+
+/* 确定性伪随机：同样的输入必须得到同样的布局，否则用户会觉得结果在乱跳 */
+function mulberry32(a){
+  return function(){
+    a|=0; a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+function anneal(board,W,H,n,NB,k,wSame,steps,rnd){
+  const N=W*H;
+  const isT=new Uint8Array(N), mk=new Uint8Array(N), sm=new Uint8Array(N);
+
+  const evalAt=j=>{
+    if(board[j]!==0){ isT[j]=0; mk[j]=0; sm[j]=0; return; }
+    let m=0, s=0;
+    for(const q of NB[j]){
+      const v=board[q];
+      if(v===0) s++; else if(v>0) m|=1<<(v-1);
+    }
+    isT[j]=1; mk[j]=m; sm[j]=s;
+  };
+
+  let T=0, bad=0, sameSum=0, typeSum=0;
+  for(let i=0;i<n;i++){
+    evalAt(i);
+    if(isT[i]){ T++; if(mk[i]===0) bad++; sameSum+=sm[i]; typeSum+=PC[mk[i]]; }
+  }
+  let cur=T*1000-bad*20000-sameSum*wSame+typeSum*TYPE_W;
+  let bestScore=cur, bestBoard=board.slice();
+
+  const aff=[], prev=[];
+  for(let s=0;s<steps;s++){
+    const temp=500*(1-s/steps)+0.8;
+    const i=(rnd()*n)|0;
+    const nv=(rnd()*(k+1))|0;
+    const old=board[i];
+    if(nv===old) continue;
+
+    aff.length=0; aff.push(i);
+    for(const j of NB[i]) if(board[j]===0) aff.push(j);
+
+    let dT=0, dB=0, dS=0, dY=0;
+    prev.length=0;
+    for(const j of aff){
+      prev.push(isT[j], mk[j], sm[j]);
+      if(isT[j]){ dT--; if(mk[j]===0) dB--; dS-=sm[j]; dY-=PC[mk[j]]; }
+    }
+
+    board[i]=nv;
+    for(const j of aff){
+      evalAt(j);
+      if(isT[j]){ dT++; if(mk[j]===0) dB++; dS+=sm[j]; dY+=PC[mk[j]]; }
+    }
+
+    const d=dT*1000-dB*20000-dS*wSame+dY*TYPE_W;
+    if(d>=0||rnd()<Math.exp(d/temp)){
+      T+=dT; bad+=dB; sameSum+=dS; typeSum+=dY;
+      const sc=T*1000-bad*20000-sameSum*wSame+typeSum*TYPE_W;
+      if(sc>bestScore){ bestScore=sc; bestBoard.set(board); }
+    }else{
+      board[i]=old;
+      for(let q=0;q<aff.length;q++){
+        const j=aff[q], o=q*3;
+        isT[j]=prev[o]; mk[j]=prev[o+1]; sm[j]=prev[o+2];
+      }
+    }
+  }
+  return {board:bestBoard,score:bestScore};
+}
+
+function runSolver(n,k,wSame,steps=60000){
+  const {w:W,h:H,waste}=pickSize(n);
+  const NB=buildNeighbours(W,H,n);
+
+  const base=(n*7919+k*104729+wSame*31)>>>0;
+  let best=null, idx=0;
+  for(const mode of ["lattice","stripe","dot"]){
+    const seed=seedBoard(mode,W,H,n,k);
+    const r=anneal(seed,W,H,n,NB,k,wSame,steps,mulberry32(base+idx*99991+7));
+    if(!best||r.score>best.score) best=r;
+    idx++;
+  }
+  // 从最优解再跑一轮低温精修
+  if(best){
+    const refine=anneal(best.board.slice(),W,H,n,NB,k,wSame,Math.round(steps*0.66),mulberry32(base+5351));
+    if(refine.score>best.score) best=refine;
+  }
+
+  const b=best.board;
+  let T=0, bad=0, sameSum=0, typeSum=0;
+  for(let i=0;i<n;i++){
+    if(b[i]!==0) continue;
+    let m=0, s=0;
+    for(const j of NB[i]){ const v=b[j]; if(v===0) s++; else if(v>0) m|=1<<(v-1); }
+    T++; sameSum+=s; typeSum+=PC[m];
+    if(m===0) bad++;     // 周围一个异类都没有 → 奇异判定不成立
+  }
+
+  let dotT=0;
+  for(let i=0;i<n;i++){
+    const x=i%W, y=Math.floor(i/W);
+    if(x%2===0&&y%2===0) dotT++;
+  }
+
+  /* 条纹基准：隔行同种的朴素密植，每株都有异类邻居但只占一半 */
+  let stripeT=0;
+  for(let i=0;i<n;i++){
+    const x=i%W, y=Math.floor(i/W);
+    if(y%2!==0) continue;
+    const corner=(y===0||y===H-1)&&(x===0||x===W-1);
+    if(!corner) stripeT++;
+  }
+
+  return {
+    board:b, W, H, n, T, bad,
+    mateCells:n-T, dotT, stripeT, waste,
+    avgTypes:T?typeSum/T:0,
+    avgSame:T?sameSum/T:0,
+    score:best.score
+  };
+}
+
+/* ---------------- 弹窗交互 ---------------- */
+const GEN={type:"odd",target:"tomato",mates:["wheat","cabbage","eggplant"],n:BUDGET,kp:6};
+let lastGen=null, cropBackup=null, modalMode="form";
+
+/* 同类惩罚的上限随耕地数变化：扫「零同类解开始占优」的那一档就停。
+   低步数快速估算（每档约 10ms），结果按 N 缓存，避免每次开弹窗都重算。 */
+const kpCapCache=new Map();
+let kpCap=25;
+function kpCapFor(n,k){
+  if(kpCapCache.has(n)) return kpCapCache.get(n);
+  let cap=60;
+  for(let kp=10;kp<=60;kp+=5){
+    const r=runSolver(n,k,kp*10,6000);
+    if(r.avgSame===0&&r.T===r.dotT){ cap=kp; break; }
+  }
+  cap=Math.max(20,Math.min(60,cap));
+  kpCapCache.set(n,cap);
+  return cap;
+}
+
+const mask=document.getElementById("mask");
+const mBody=document.getElementById("m-body");
+const mMsg=document.getElementById("m-msg");
+const mRun=document.getElementById("m-run");
+const mBack=document.getElementById("m-back");
+const mCancel=document.getElementById("m-cancel");
+
+const setMsg=(t,bad)=>{ mMsg.textContent=t; mMsg.className="msg"+(bad?" bad":""); };
+/* kp 是「同类惩罚」百分比：1 个同类邻居 = 损失 kp% 的一株。
+   score 里株数权重 1000，所以 wSame = kp*10 才是同一把尺子。 */
+const wSameOf=kp=>kp*10;
+
+function fillMates(){
+  while(GEN.mates.length<1){
+    const cand=CROP_IDS.find(k=>k!==GEN.target&&!GEN.mates.includes(k));
+    if(!cand) break;
+    GEN.mates.push(cand);
+  }
+}
+
+function segHTML(){
+  return `<div class="seg" id="segT">
+    <button data-gt="odd" class="${GEN.type==="odd"?"on":""}">奇异</button>
+    <button disabled>丰硕</button>
+    <button data-gt="king" class="${GEN.type==="king"?"on":""}">果王</button>
+  </div>`;
+}
+function bindSeg(){
+  mBody.querySelectorAll("#segT button[data-gt]").forEach(el=>{
+    el.onclick=()=>{
+      const t=el.dataset.gt;
+      if(t===GEN.type) return;
+      GEN.type=t;
+      GEN.n=Math.max(12,Math.min(GEN.n,90));
+      renderGenForm();
+    };
+  });
+}
+
+function renderGenForm(){
+  modalMode="form";
+  document.getElementById("m-title").textContent =
+    GEN.type==="king" ? "自动生成果王布局" : "自动生成奇异布局";
+  mRun.textContent="生成布局";
+  mBack.style.display="none";
+  setMsg("", false);
+
+  if(GEN.type==="king") return renderKingForm();
+
+  kpCap=kpCapFor(GEN.n, GEN.mates.length||3);
+  GEN.kp=Math.min(GEN.kp,kpCap);
+
+  mBody.innerHTML=`
+    <div class="fld">
+      <label>布局类型<em>果王 / 奇异 / 丰硕三种判定互斥</em></label>
+      ${segHTML()}
+      <div class="hint"><b>奇异门槛只有一条：目标作物周围 8 格存在异类作物</b>（≥1 种不同即可判定）。异类<b>种类越多概率越高</b>，但 3 种不是硬要求。可以紧密连植，不需要留通道。</div>
+    </div>
+
+    <div class="fld">
+      <label>目标作物<em>只统计它的出奇</em></label>
+      <div class="pick" id="pkT">
+        ${CROP_IDS.map(k=>`<div class="pk${k===GEN.target?" on":""}" data-t="${k}">
+          <div class="sw" style="background:${CROP[k].c}"></div><div class="nm">${CROP[k].n}</div></div>`).join("")}
+      </div>
+    </div>
+
+    <div class="fld">
+      <label>陪种作物<em>至少 1 种 · 最多 8 种 · 可任意增删</em></label>
+      <div class="pick" id="pkM">
+        ${CROP_IDS.map(k=>`<div class="pk${GEN.mates.includes(k)?" on":""}${k===GEN.target?" dis":""}" data-m="${k}">
+          <div class="sw" style="background:${CROP[k].c}"></div><div class="nm">${CROP[k].n}</div></div>`).join("")}
+      </div>
+      <div class="hint" id="mateHint"></div>
+    </div>
+
+    <div class="row2">
+      <div class="fld">
+        <label>自动布局占用<em id="genNBudget"></em></label>
+        <input type="number" id="genN" min="9" max="90" value="${GEN.n}">
+        <div class="hint" id="genNHint"></div>
+      </div>
+      <div class="fld">
+        <label>同类惩罚<em id="leanTx"></em></label>
+        <div class="slider"><input type="range" id="genK" min="0" max="${kpCap}" step="1" value="${GEN.kp}"></div>
+        <div class="hint" id="leanHint"></div>
+      </div>
+    </div>
+
+    <div class="hint">邻域按 8 格（含斜向）计算。陪种必须与目标同周期，否则两日熟作物第二天陪种已被收走，第二次判定直接失效。</div>`;
+
+  mBody.querySelectorAll("#pkT .pk").forEach(el=>{
+    el.onclick=()=>{
+      const k=el.dataset.t;
+      if(k===GEN.target) return;
+      GEN.target=k;
+      GEN.mates=GEN.mates.filter(x=>x!==k);
+      fillMates();
+      renderGenForm();
+    };
+  });
+
+  mBody.querySelectorAll("#pkM .pk").forEach(el=>{
+    el.onclick=()=>{
+      const k=el.dataset.m;
+      if(k===GEN.target) return;
+      if(GEN.mates.includes(k)) GEN.mates=GEN.mates.filter(x=>x!==k);
+      else{
+        if(GEN.mates.length>=MATE_CAP){ setMsg(`陪种最多 ${MATE_CAP} 种`,true); return; }
+        GEN.mates.push(k);
+      }
+      el.classList.toggle("on");
+      updateMateHint();
+      setMsg("",false);
+    };
+  });
+
+  const leanEl=mBody.querySelector("#genK");
+  let capTimer=null;
+  const leanSync=()=>{
+    mBody.querySelector("#leanTx").textContent=`${GEN.kp}% / 上限 ${kpCap}%`;
+    mBody.querySelector("#leanHint").textContent=
+      GEN.kp===0 ? "只看株数：同类邻居完全不计代价，会尽量密植" :
+      GEN.kp<=8 ? `均衡：每多 1 个同类邻居，折算成损失 ${GEN.kp}% 的一株` :
+      GEN.kp>=kpCap ? `${kpCap}% 是本耕地数下「零同类」解开始占优的临界点，滑块到此封顶（再往右只会得到同一张布局）` :
+      "纯度优先：同类代价很高，会主动牺牲株数换更少的同类";
+  };
+  leanEl.oninput=()=>{ GEN.kp=+leanEl.value; leanSync(); };
+  leanSync();
+
+  mBody.querySelector("#genN").oninput=e=>{
+    const v=parseInt(e.target.value,10);
+    if(!Number.isFinite(v)) return;
+    GEN.n=Math.max(9,Math.min(90,v));
+    // 这里就是「耕地数」：比顶部上限大时自动把上限提上去（上限不会因此变小）
+    if(GEN.n>BUDGET) setBudget(GEN.n);
+    syncGenNBudget();
+    // 耕地数变了，同类惩罚的有效上限也跟着变（防抖，避免每按一键都扫一遍）
+    clearTimeout(capTimer);
+    capTimer=setTimeout(()=>{
+      kpCap=kpCapFor(GEN.n, GEN.mates.length||3);
+      if(GEN.kp>kpCap) GEN.kp=kpCap;
+      leanEl.max=kpCap;
+      leanEl.value=GEN.kp;
+      leanSync();
+    },300);
+  };
+
+  bindSeg();
+  syncGenNBudget();
+  updateMateHint();
+}
+
+/* 弹窗内「自动布局占用」与顶部上限的联动文案 */
+function syncGenNBudget(){
+  const tx=mBody.querySelector("#genNBudget");
+  const hint=mBody.querySelector("#genNHint");
+  if(!tx||!hint) return;
+  tx.textContent=`上限 ${BUDGET} 格`;
+  const over=GEN.n>BUDGET;
+  hint.className="hint"+(over?" bad":"");
+  hint.textContent = over
+    ? `本次要铺 ${GEN.n} 格，已把耕地上限同步为 ${GEN.n} 格`
+    : `自动铺 ${GEN.n} 格 · 上限 ${BUDGET} 格 · 剩余 ${BUDGET-GEN.n} 格留给你手动种`;
+}
+
+function updateMateHint(){
+  const h=mBody.querySelector("#mateHint");
+  if(!h) return;
+  const c=GEN.mates.length;
+  h.className="hint"+(c<1?" bad":"");
+  if(c<1){
+    h.textContent="还没选陪种：目标周围必须至少有一种异类，否则一株都不出奇异";
+  }else if(c<3){
+    h.textContent=`已选 ${c} 种陪种 · 目标 ${CROP[GEN.target].n} · 判定成立，但种类偏少，出奇异概率偏低（建议 3 种以上）`;
+  }else{
+    h.textContent=`已选 ${c} 种陪种 · 目标 ${CROP[GEN.target].n} · 判定成立，异类种类充足`;
+  }
+}
+
+function runGen(){
+  if(GEN.type==="king") return runKing();
+  fillMates();
+  if(GEN.mates.length<1){ setMsg("至少选 1 种陪种：周围没有异类就不会出奇异",true); return; }
+  if(GEN.n<9){ setMsg("耕地数至少 9 格",true); return; }
+
+  setMsg("正在搜索…");
+  mRun.disabled=true; mRun.textContent="计算中";
+  const t0=performance.now();
+
+  setTimeout(()=>{
+    const res=runSolver(GEN.n, GEN.mates.length, wSameOf(GEN.kp));
+    res.target=GEN.target;
+    res.mates=GEN.mates.slice();
+    res.kp=GEN.kp;
+    res.ms=Math.round(performance.now()-t0);
+    lastGen=res;
+
+    mRun.disabled=false;
+    mRun.textContent="应用到画布";
+    mBack.style.display="";
+    renderGenResult();
+    setMsg(`搜索完成 · ${res.ms} ms · ${res.W}×${res.H}`);
+  },40);
+}
+
+function renderGenResult(){
+  const g=lastGen;
+  modalMode="result";
+  document.getElementById("m-title").textContent="奇异布局 · 求解结果";
+
+  const per=Math.max(0, 1-(g.kp/100)*g.avgSame);    // 与求解目标函数同一把尺子，封底 0 免出负数
+  const expT=g.T*per;
+  const baseExp=Math.max(0, g.stripeT*(1-(g.kp/100)*1.8));   // 条纹基准的平均同类约 1.8
+  const gain=baseExp>0?(expT/baseExp-1)*100:0;
+  const peak=Math.max(expT,baseExp,1);
+  const w=p=>Math.max(3,Math.round(p/peak*100));
+
+  const cs=g.W<=12?18:(g.W<=16?14:11);
+  const cells=[];
+  for(let i=0;i<g.W*g.H;i++){
+    if(i>=g.n){ cells.push(`<i style="width:${cs}px;height:${cs}px;opacity:0"></i>`); continue; }
+    const v=g.board[i];
+    const col=CROP[v===0?g.target:g.mates[v-1]].c;
+    cells.push(v===0
+      ? `<i style="width:${cs}px;height:${cs}px;background:${col};box-shadow:inset 0 0 0 2px rgba(47,74,36,.6)"></i>`
+      : `<i style="width:${cs}px;height:${cs}px;background:${col};opacity:.5"></i>`);
+  }
+
+  mBody.innerHTML=`
+    <div class="res-num">
+      <div class="g"><b>${g.T}</b><s>目标株数</s></div>
+      <div><b>${g.mateCells}</b><s>陪种格</s></div>
+      <div><b>${g.avgSame.toFixed(2)}</b><s>平均同类</s></div>
+      <div class="${g.bad?"r":""}"><b>${g.bad}</b><s>不达标株</s></div>
+    </div>
+
+    <div class="prev-wrap"><div class="prev" style="grid-template-columns:repeat(${g.W},${cs}px)">${cells.join("")}</div></div>
+
+    <div class="cmp">
+      <div class="cmp-row"><span>条纹基准</span><div class="bx"><i style="width:${w(baseExp)}%"></i></div><b>${baseExp.toFixed(0)}</b></div>
+      <div class="cmp-row on"><span>本次方案</span><div class="bx"><i style="width:${w(expT)}%"></i></div><b>${expT.toFixed(0)}</b></div>
+    </div>
+
+    <div class="hint">
+      目标 ${CROP[g.target].n} · 陪种 ${g.mates.map(k=>CROP[k].n).join(" / ")} · 平均异类 ${g.avgTypes.toFixed(1)} 种
+      ${g.waste?` · ${g.W}×${g.H} 有 ${g.waste} 格缺角不种`:""}
+    </div>
+    <div class="hint">
+      对比行是<b>相对期望指数</b>，不是官方概率：条纹基准 = 隔行同种的朴素密植（目标只占一半，每株都有异类邻居）。
+      本次方案 <b>${gain>=0?"+":""}${gain.toFixed(0)}%</b>。
+      折算规则为「每多 1 个同类邻居损失 ${g.kp}% 的一株」，可在生成前调整。
+    </div>`;
+}
+
+/* ================= 果王自动布局 =================
+   果王不是「优化题」：判定只有一条 —— 2×2 四格内同时有同品种的丰硕与奇异。
+   所以这里不做退火，直接用「普通 / 丰·奇交替 / 普通」三排单元做确定性构造。
+   一条带 = 3 行 × W 列，窗口跨「变异带 + 下普通带」，每 2 列 1 个 → 6 格换 1 个窗口。 */
+
+const KING_GAP=1;          // 果王区与画布上已有作物之间的隔离带（格）
+
+/* 给定耕地格数与画布尺寸，反推能放几条带、每条出几个窗口
+   窗口尽量均分到各带，允许最后一条带窄一些 —— 否则 55 格只能铺 48 格，白扔 7 格 */
+function kingPlan(n, cols, rows){
+  const gap=KING_GAP;
+  const perBandMax=Math.max(1, Math.floor(Math.max(2, cols-2*gap)/2));
+  for(let K=Math.floor(n/6); K>=1; K--){
+    const bands=Math.ceil(K/perBandMax);
+    if(bands*3+2*gap>rows) continue;
+    const base=Math.floor(K/bands), extra=K%bands;
+    const bandWins=[];
+    let used=0, W=0;
+    for(let b=0;b<bands;b++){
+      const w=base+(b<extra?1:0);
+      bandWins.push(w);
+      used+=6*w;                        // 每带 3 行 × 2w 列
+      W=Math.max(W,2*w);
+    }
+    if(W+2*gap>cols) continue;
+    if(used>n) continue;
+    return {K,bands,bandWins,W,perBand:bandWins[0],rowsNeed:bands*3+2*gap,used,windows:K};
+  }
+  return null;
+}
+
+/* 三排图案：普通带 / 丰·奇交替带 / 普通带。带与带紧贴 —— 相邻两格都是普通，凑不出窗口。
+   窄带右侧留 null（那块地不种），保证整个矩形不超过预算。 */
+function buildKingBoard(plan){
+  const {bands,bandWins,W}=plan, H=bands*3, rows=[];
+  for(let b=0;b<bands;b++){
+    const w=bandWins[b]*2;
+    const top=new Array(W).fill(null), mid=new Array(W).fill(null), bot=new Array(W).fill(null);
+    for(let x=0;x<w;x++){
+      top[x]="plain"; bot[x]="plain";
+      mid[x]= x%2===0?"big":"odd";
+    }
+    rows.push(top,mid,bot);
+  }
+  /* 并行窗口：跨变异带与其下普通带，每 2 列一个，彼此不重叠 */
+  const windows=[];
+  for(let b=0;b<bands;b++){
+    const y=b*3+1;
+    for(let x=0;x+1<bandWins[b]*2;x+=2) windows.push({x,y});
+  }
+  return {W,H,rows,windows};
+}
+
+/* 在画布上找一块 w×h 的空矩形，四周再留 gap 格不许有作物（出界不算违规）。
+   扫描顺序固定从左往右、从上往下，所以**永远优先落在左上角** —— 果王与奇异都是这个规则：
+   先铺的那块占住左上，后铺的自动让到它旁边（gap 保证两区之间留一条隔离带）。
+
+   参数都必须给默认值：早期模板印章按 3 个参数调用，gap 收到 undefined 后
+   `dy < h+gap` 变成 `NaN < NaN`，整层循环一次都不跑，函数**永远返回 (0,0)**，
+   于是“盖一块模板”实际是把左上角推平重铺。默认值让少传参数时退化成“不需要隔离带”。 */
+function findFreeRect(G, w, h, gap=0, blocked=null){
+  const ys=[], xs=[];
+  for(let y=0;y+h<=G.rows;y++) ys.push(y);
+  for(let x=0;x+w<=G.cols;x++) xs.push(x);
+  for(const y of ys){
+    for(const x of xs){
+      let ok=true;
+      for(let dy=-gap; dy<h+gap && ok; dy++){
+        for(let dx=-gap; dx<w+gap; dx++){
+          const nx=x+dx, ny=y+dy;
+          if(nx<0||ny<0||nx>=G.cols||ny>=G.rows) continue;
+          const c=G.cells[ny*G.cols+nx];
+          if(c&&c[0]){ ok=false; break; }
+          /* blocked：额外禁区（例如自动布局区外扩一格），用来让模板主动绕开它 */
+          if(blocked && blocked(nx,ny)){ ok=false; break; }
+        }
+      }
+      if(ok) return {x,y};
+    }
+  }
+  return null;
+}
+
+/* 自动布局铺过的区域外扩 1 格，当成模板印章的「禁放区」：
+   自动布局是算好的一整块田（果王三排 / 奇异辐射），模板贴着它盖会占掉隔离带，
+   看起来就像被模板挤了一块。返回 Set 比每格扫 zones 快。 */
+function genGuard(G){
+  const set=new Set();
+  zones.crop.filter(z=>z.gen).forEach(z=>{
+    for(let y=z.y-1;y<=z.y+z.rows;y++){
+      for(let x=z.x-1;x<=z.x+z.cols;x++){
+        if(x>=0&&y>=0&&x<G.cols&&y<G.rows) set.add(y*G.cols+x);
+      }
+    }
+  });
+  return set;
+}
+
+/* 模板印章的统一落位：先躲开自动布局区，躲不开再退一步贴着放，最后才报错。
+   任何情况下都不覆盖已有作物——这是 findFreeRect 的本职。 */
+function placeTemplate(g, w, h){
+  const guard = scene==="crop" ? genGuard(g) : new Set();   // 自动布局只在作物田
+  if(guard.size){
+    const far=findFreeRect(g, w, h, 0, (x,y)=>guard.has(y*g.cols+x));
+    if(far) return {spot:far, clear:true};
+    const near=findFreeRect(g, w, h, 0);
+    if(near) return {spot:near, clear:false};
+    return null;
+  }
+  const spot=findFreeRect(g, w, h, 0);
+  return spot ? {spot, clear:true} : null;
+}
+
+function renderKingForm(){
+  const G=GRID.crop;
+  const plan=kingPlan(GEN.n, G.cols, G.rows);
+
+  mBody.innerHTML=`
+    <div class="fld">
+      <label>布局类型<em>果王 / 奇异 / 丰硕三种判定互斥</em></label>
+      ${segHTML()}
+      <div class="hint"><b>果王门槛：2×2 四格内同时有「同类丰硕」和「同类奇异」</b>，再由附近一株普通同类成熟触发。
+        丰硕、奇异、普通苗必须<b>同一品种</b>，所以果王田整片只种一种作物；成型会吃掉那 4 格，补种是长期成本。</div>
+    </div>
+
+    <div class="fld">
+      <label>目标作物<em>整片同品种 · 丰硕与奇异都是它的变异</em></label>
+      <div class="pick" id="pkK">
+        ${CROP_IDS.map(k=>`<div class="pk${k===GEN.target?" on":""}" data-k="${k}">
+          <div class="sw" style="background:${CROP[k].c}"></div><div class="nm">${CROP[k].n}</div></div>`).join("")}
+      </div>
+    </div>
+
+    <div class="row2">
+      <div class="fld">
+        <label>自动布局占用<em id="kingNBudget">上限 ${BUDGET} 格</em></label>
+        <input type="number" id="kingN" min="12" max="90" value="${GEN.n}">
+        <div class="hint" id="kingNHint"></div>
+      </div>
+      <div class="fld">
+        <label>单元形态<em>三排 · 固定</em></label>
+        <div class="hint" id="kingGeom" style="margin-top:0"></div>
+      </div>
+    </div>
+
+    <div class="hint">果王区与画布上已有的作物之间会自动留 <b>1 格隔离带</b>，这样能和奇异田摆在同一块画布而互不干扰判定。
+      种果王期间<b>禁用速生促根肥</b>；变异株必须用铲子搬运，直接采摘等于一次性消耗。</div>`;
+
+  mBody.querySelectorAll("#pkK .pk").forEach(el=>{
+    el.onclick=()=>{ if(el.dataset.k===GEN.target) return; GEN.target=el.dataset.k; renderKingForm(); };
+  });
+
+  const syncKing=()=>{
+    const p=kingPlan(GEN.n, G.cols, G.rows);
+    const nb=mBody.querySelector("#kingNBudget");
+    const nh=mBody.querySelector("#kingNHint");
+    const geo=mBody.querySelector("#kingGeom");
+    if(!p){
+      nb.textContent=`上限 ${BUDGET} 格`;
+      nh.className="hint bad";
+      nh.textContent=`${GEN.n} 格排不出：一条带最少 3 行 × 4 列`;
+      geo.textContent="—";
+      return;
+    }
+    nb.textContent=`上限 ${BUDGET} 格`;
+    const over=GEN.n>BUDGET;
+    nh.className="hint"+(over?" bad":"");
+    nh.textContent = over
+      ? `要铺 ${p.used} 格，已把耕地上限同步为 ${GEN.n} 格`
+      : `铺 ${p.used} 格 · 剩 ${BUDGET-p.used} 格手种`;
+    geo.textContent=`${p.bands} 条带 × 3 行 · 共 ${p.windows} 个窗口`;
+  };
+  syncKing();
+
+  mBody.querySelector("#kingN").oninput=e=>{
+    const v=parseInt(e.target.value,10);
+    if(!Number.isFinite(v)) return;
+    GEN.n=Math.max(12,Math.min(90,v));
+    if(GEN.n>BUDGET) setBudget(GEN.n);
+    syncKing();
+  };
+
+  bindSeg();
+}
+
+function runKing(){
+  const G=GRID.crop;
+  const plan=kingPlan(GEN.n, G.cols, G.rows);
+  if(!plan){ setMsg(`画布按 ${GEN.n} 格排不出三排单元，把占用格数调大些`,true); return; }
+  const b=buildKingBoard(plan);
+
+  if(!findFreeRect(G, b.W, b.H, KING_GAP)){
+    setMsg(`画布剩余空地不够：需要 ${b.W}×${b.H} 再加 1 格隔离带。可以缩小占用格数，或先清掉一些作物`,true);
+    return;
+  }
+
+  lastGen={
+    type:"king", target:GEN.target,
+    W:b.W, H:b.H, rows:b.rows, windows:b.windows,
+    plan, used:plan.used, bands:plan.bands
+  };
+  modalMode="result";
+  renderKingResult();
+}
+
+function renderKingResult(){
+  const g=lastGen, crop=CROP[g.target];
+  mRun.disabled=false;
+  mRun.textContent="应用到画布";
+  mBack.style.display="";
+  setMsg("",false);
+  document.getElementById("m-title").textContent="果王布局 · 三排单元";
+  const cs=g.W<=10?26:(g.W<=14?20:(g.W<=18?15:12));
+  const gapPx=2;
+
+  const cellHTML=[];
+  for(let y=0;y<g.H;y++)for(let x=0;x<g.W;x++){
+    const t=g.rows[y][x];
+    if(!t){ cellHTML.push(`<i style="width:${cs}px;height:${cs}px;background:transparent"></i>`); continue; }
+    /* 和画布同一套语义：金框=丰硕，紫框=奇异，淡色=普通 */
+    const op = t==="plain" ? .28 : 1;
+    const ring = t==="big" ? "box-shadow:inset 0 0 0 2.5px rgba(196,154,52,.9)" :
+                 t==="odd" ? "box-shadow:inset 0 0 0 2.5px rgba(138,107,176,.85)" : "";
+    cellHTML.push(`<i style="width:${cs}px;height:${cs}px;background:${crop.c};opacity:${op};${ring}"></i>`);
+  }
+  const ov=g.windows.map(w=>{
+    const L=w.x*(cs+gapPx), T=w.y*(cs+gapPx);
+    return `<span style="position:absolute;left:${L}px;top:${T}px;width:${2*cs+gapPx}px;height:${2*cs+gapPx}px;
+      border:1px dashed rgba(47,74,36,.5);border-radius:4px;pointer-events:none"></span>`;
+  }).join("");
+
+  const win=g.windows.length;
+  const cand=g.plan.bandWins.reduce((s,w)=>s+(2*w-1)*2,0);   // 全部合格的 2×2 窗口（变异带上、下两侧都算）
+  const mateCells=Math.round(g.used/3);          // 普通带 + 普通带 + 变异带，变异带占 1/3
+  const perRound=win*4;
+
+  mBody.innerHTML=`
+    <div class="res-num">
+      <div class="g"><b>${win}</b><s>并行窗口</s></div>
+      <div><b>${cand}</b><s>候选窗口</s></div>
+      <div><b>${g.used}</b><s>占用格</s></div>
+      <div><b>${perRound}</b><s>一轮清空格</s></div>
+    </div>
+
+    <div class="prev-wrap"><div class="prev" style="position:relative;grid-template-columns:repeat(${g.W},${cs}px);gap:${gapPx}px">
+      ${cellHTML.join("")}${ov}
+    </div></div>
+
+    <div class="hint" style="display:flex;gap:16px;justify-content:center">
+      <span style="color:#96700f">金框 = 丰硕</span>
+      <span style="color:#6b52a0">紫框 = 奇异</span>
+      <span>淡色 = 普通（触发源）</span>
+      <span>虚线 = 一个窗口</span>
+    </div>
+
+    <div class="hint">
+      ${crop.n} · ${g.bands} 条带 · ${g.H} 行 × ${g.W} 列 · 每 2 列 1 个窗口，同一行窗口互不重叠。
+      虚线框是一轮的并行窗口，成型时各吃掉 4 格（2 变异 + 2 普通）。
+    </div>
+    <div class="hint">
+      变异带共 <b>${mateCells}</b> 格（${Math.round(mateCells/2)} 丰硕 + ${Math.round(mateCells/2)} 奇异），这些本身也产紫色果实，不是纯投入。
+      成型后一轮要补 ${Math.round(perRound/2)} 格变异 + ${Math.round(perRound/2)} 格普通；普通可现播，变异要用铲子搬回去循环。
+    </div>
+    <div class="hint">
+      这是<b>结构收益</b>不是概率：软件只保证「每个窗口都凑齐了同品种丰硕 + 奇异」，实际出不出金由游戏判定。
+      耕地按已种格数记，成型后的空洞仍算已开垦，再种才重新计入株数。
+    </div>`;
+}
+
+function applyKing(){
+  const g=lastGen;
+  if(!g||g.type!=="king") return;
+  const G=GRID.crop;
+
+  const pos=findFreeRect(G, g.W, g.H, KING_GAP);
+  if(!pos){ setMsg("画布现在放不下了：先腾出空地，或把占用格数调小",true); return; }
+
+  pushHistory("gen");
+  cropBackup={
+    cells:G.cells.map(c=>c.slice()),
+    zones:zones.crop.map(z=>({...z})),
+    doc:document.getElementById("doc-name").textContent
+  };
+
+  for(let y=0;y<g.H;y++)for(let x=0;x<g.W;x++){
+    const t=g.rows[y][x];
+    if(!t) continue;                       // 窄带右侧的缺口，不种
+    const i=(pos.y+y)*G.cols+(pos.x+x);
+    G.cells[i] = t==="plain" ? [g.target] : [g.target, t];
+  }
+
+  const uneven=g.plan.bandWins.some(w=>w!==g.plan.bandWins[0]);
+  zones.crop.push({
+    x:pos.x, y:pos.y, cols:g.W, rows:g.H, gen:true,
+    label:`果王线 · ${CROP[g.target].n} · ${g.windows.length} 窗口${uneven?" · 末带较窄":""}`
+  });
+
+  closeGen();
+  setScene("crop");
+  document.getElementById("doc-name").textContent="果王线 · "+CROP[g.target].n;
+
+  const undo=document.getElementById("gen-undo");
+  if(undo) undo.style.display="";
+
+  toast(`已铺 ${g.windows.length} 个果王窗口（${g.used} 格）· 左上角第 ${pos.x+1},${pos.y+1} 格起，四周留了 1 格隔离带`);
+}
+
+
+function applyGen(){
+  const g=lastGen;
+  if(!g) return;
+  if(g.type==="king") return applyKing();
+
+  const G=GRID.crop;
+
+  /* 求解器给的是 W×H 矩形，找一块空地放进去，四周留 1 格隔离带 ——
+     这样果王区和奇异区可以摆在同一块画布上互不干扰，也不会覆盖手种的作物 */
+  const W=Math.min(g.W,G.cols), H=Math.min(g.H,G.rows);
+  const pos=findFreeRect(G, W, H, 1);
+  if(!pos){
+    setMsg(`画布剩余空地不够：需要 ${W}×${H} 再加 1 格隔离带。缩小占用格数，或先清掉一些作物`,true);
+    return;
+  }
+
+  /* 备份整张网格，供「恢复上一版布局」用 */
+  pushHistory("gen");
+  cropBackup={
+    cells:G.cells.map(c=>c.slice()),
+    zones:zones.crop.map(z=>({...z})),
+    doc:document.getElementById("doc-name").textContent
+  };
+
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const i=y*g.W+x;
+      if(i>=g.n) continue;
+      const v=g.board[i];
+      G.cells[(pos.y+y)*G.cols+(pos.x+x)] = v===0 ? [g.target] : [g.mates[v-1]];
+    }
+  }
+  const placed=W*H;
+
+  zones.crop.push({
+    x:pos.x, y:pos.y, cols:W, rows:H, gen:true,
+    label:`自动布局 · ${CROP[g.target].n} · ${W}×${H}`
+  });
+
+  closeGen();
+  setScene("crop");
+  if(g.n>BUDGET) setBudget(g.n);   // 布局比上限大时同步上限，避免出现「刚生成就超预算」
+  document.getElementById("doc-name").textContent="奇异最优 · "+CROP[g.target].n;
+
+  const undo=document.getElementById("gen-undo");
+  if(undo) undo.style.display="";
+
+  let openPits=0;
+  G.cells.forEach(c=>{ if(!c[0]) openPits++; });
+  toast(`已铺 ${g.T} 株目标 + ${g.mateCells} 格陪种，画布还剩 ${openPits} 格未开垦`);
+}
+
+function closeGen(){
+  mask.classList.remove("on");
+  mRun.disabled=false;
+}
+
+document.getElementById("gen-open").onclick=()=>{
+  GEN.n=Math.max(9,Math.min(BUDGET,90));      // 求解至少要 9 格
+  if(GEN.n>BUDGET) setBudget(GEN.n);          // 上限比 9 还小时抬到 9，别出现「一生成就超预算」
+  mask.classList.add("on");
+  renderGenForm();
+};
+document.getElementById("m-x").onclick=closeGen;
+mCancel.onclick=closeGen;
+mask.onclick=ev=>{ if(ev.target===mask) closeGen(); };
+
+mBack.onclick=()=>{
+  if(modalMode==="result"){ renderGenForm(); }
+};
+
+mRun.onclick=()=>{
+  if(modalMode==="result") applyGen();
+  else runGen();
+};
+
+document.getElementById("gen-undo").onclick=()=>{
+  if(!cropBackup) return;
+  pushHistory("genundo");
+  GRID.crop.cells=cropBackup.cells.map(c=>c.slice());
+  zones.crop=cropBackup.zones.map(z=>({...z}));
+  document.getElementById("doc-name").textContent=cropBackup.doc;
+  cropBackup=null;
+  document.getElementById("gen-undo").style.display="none";
+  setScene("crop");
+  toast("已恢复上一版布局");
+};
+
+/* ================= 启动 ================= */
+/* 顶栏：撤销 / 重做 / 导出图 / 保存 */
+document.getElementById("undo-btn").onclick=undo;
+document.getElementById("redo-btn").onclick=redo;
+document.getElementById("export-btn").onclick=()=>exportPNG();
+/* 方案库：保存走居中弹窗（复用 .mask/.modal），入口只有顶栏「另存为方案」与 Ctrl+S */
+const plmask=document.getElementById("plmask");
+const planName=document.getElementById("plan-name");
+const plMsg=document.getElementById("pl-msg");
+
+function closePlanForm(){
+  plmask.classList.remove("on");
+  plMsg.textContent="";
+  plMsg.classList.remove("bad");
+}
+
+function openPlanForm(){
+  planName.value=`方案 ${PLANS.length+1}`;
+  plMsg.textContent="";
+  plMsg.classList.remove("bad");
+  plmask.classList.add("on");
+  planName.focus();
+  planName.select();          // 全选：直接打字就替换掉默认名
+}
+
+function submitPlan(){
+  if(savePlan(planName.value)){ closePlanForm(); return; }
+  plMsg.textContent="画布还是空的，先种点东西再存";
+  plMsg.classList.add("bad");
+}
+
+document.getElementById("saveas-btn").onclick=openPlanForm;
+document.getElementById("pl-ok").onclick=submitPlan;
+document.getElementById("pl-cancel").onclick=closePlanForm;
+document.getElementById("pl-x").onclick=closePlanForm;
+plmask.addEventListener("click",ev=>{ if(ev.target===plmask) closePlanForm(); });
+
+planName.addEventListener("keydown",ev=>{
+  if(ev.key==="Enter"){ ev.preventDefault(); submitPlan(); }
+  else if(ev.key==="Escape"){ ev.preventDefault(); closePlanForm(); }
+});
+
+document.getElementById("plan-list").addEventListener("click",ev=>{
+  const del=ev.target.closest?ev.target.closest("[data-del]"):null;
+  if(del){
+    const id=del.dataset.del;
+    if(planArm===id){ resetPlanArm(); deletePlan(id); }   // 第二下才真删
+    else{
+      planArm=id;
+      clearTimeout(planArmTimer);
+      planArmTimer=setTimeout(resetPlanArm,2600);
+      renderPlans();
+    }
+    return;
+  }
+  const it=ev.target.closest?ev.target.closest(".plan"):null;
+  if(it) applyPlan(it.dataset.id);
+});
+
+/* 耕地上限输入：输入过程中防抖，失焦时兜底夹到合法区间 */
+const limitIn=document.getElementById("limit-in");
+let limTimer=null;
+limitIn.value=BUDGET;
+limitIn.addEventListener("input",()=>{
+  const v=parseInt(limitIn.value,10);
+  if(!Number.isFinite(v)) return;
+  clearTimeout(limTimer);
+  limTimer=setTimeout(()=>setBudget(v),200);
+});
+limitIn.addEventListener("blur",()=>{
+  clearTimeout(limTimer);
+  const v=parseInt(limitIn.value,10);
+  if(Number.isFinite(v)) setBudget(v);
+  limitIn.value=BUDGET;
+});
+limitIn.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key==="Escape") limitIn.blur(); });
+
+/* 快捷键：1 画笔 / 2 橡皮 / 3 选择 / Delete 删选区作物 / Esc 撤掉选区 */
+window.addEventListener("keydown",ev=>{
+  const tag=(ev.target&&ev.target.tagName)||"";
+  if(tag==="INPUT"||tag==="TEXTAREA") return;
+  /* 保存方案弹窗开着时，键盘只服务它：Esc 关窗，Enter / Ctrl+S 提交，其它键不穿透 */
+  if(plmask.classList.contains("on")){
+    if(ev.key==="Escape"){ ev.preventDefault(); closePlanForm(); }
+    else if(ev.key==="Enter" || ((ev.ctrlKey||ev.metaKey) && (ev.key||"").toLowerCase()==="s")){
+      ev.preventDefault(); submitPlan();
+    }
+    return;
+  }
+  /* 撤销 / 重做 / 另存为：优先于工具与选区快捷键 */
+  if(ev.ctrlKey||ev.metaKey){
+    const k=(ev.key||"").toLowerCase();
+    if(k==="z"){ ev.preventDefault(); if(ev.shiftKey) redo(); else undo(); return; }
+    if(k==="y"){ ev.preventDefault(); redo(); return; }
+    if(k==="s"){ ev.preventDefault(); document.getElementById("saveas-btn").click(); return; }
+  }
+  /* 奇异田弹窗开着时，键盘只服务于它（Esc 关窗），不去动工具与选区 */
+  if(pmask.classList.contains("on")){
+    if(ev.key==="Escape"){ ev.preventDefault(); closeOddPicker(); }
+    return;
+  }
+  if(ev.key==="1") setTool("brush");
+  else if(ev.key==="2") setTool("eraser");
+  else if(ev.key==="3") setTool("select");
+  else if(ev.key==="4") setTool("mark");
+  else if((ev.key==="Delete"||ev.key==="Backspace") && tool==="select" && SEL.rect){
+    ev.preventDefault();
+    deleteSelection();
+  }
+  else if(ev.key==="Escape"&&tool==="select"){
+    if(fillPopEl.classList.contains("on")) closeFillPop();   // Esc 先收面板，再撤选区
+    else clearSel();
+  }
+});
+
+/* 画布铺满中间区域：窗口尺寸变化时重算行列，保留左上角已有作物 */
+let relayoutTimer=null;
+window.addEventListener("resize",()=>{
+  clearTimeout(relayoutTimer);
+  relayoutTimer=setTimeout(()=>{ layoutCanvas(); select(GRID[scene]); },160);
+});
+
+layoutCanvas();
+setScene("crop");
+setTool("brush");
+syncOddLib();
+loadPlans();                 // 方案库列表
+restoreDoc();                // 上次的画布（没有存档就是新画布）
+syncHistUI();
+
+/* 关页面时补一次保存，别把最后 700ms 的改动丢了 */
+window.addEventListener("beforeunload",()=>{ if(SAVE.dirty) writeDoc(); });
+
+/* 首帧时字体与滚动条还没稳定，容器尺寸会偏小；再算一次才能真正铺满 */
+requestAnimationFrame(()=>{ layoutCanvas(); select(GRID[scene]); });
+window.addEventListener("load",()=>{ layoutCanvas(); select(GRID[scene]); });
+</script>
+</body>
+</html>

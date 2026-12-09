@@ -1,0 +1,29 @@
+# 依赖与构建产物
+node_modules/
+dist/
+out/
+release/
+build/
+*.tsbuildinfo
+
+# 会话数据（WorkBuddy 记忆日志等，属工具产物，不属项目资产）
+.workbuddy/
+
+# 日志与临时文件
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# 编辑器私有配置（保留 .vscode/extensions.json 之类共享配置时再放开）
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# 环境变量
+.env
+.env.local
+
+# 打包产物
+*.exe
+*.blockmap
