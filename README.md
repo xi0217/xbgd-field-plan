@@ -1,0 +1,59 @@
+# 星布谷地 · 布局规划器
+
+作物田布局的概率规划工具：在一整块网格上排布作物，实时给出每格丰硕 / 奇异概率与果王候选窗口，并指出哪些摆法会白白浪费材料。
+
+**当前状态**：M1 工程骨架跑通（空窗口 + 网格量尺），规则引擎（M2）尚未接入。原型 v0.14 冻结在 tag `proto-0.14`。
+
+## 怎么跑
+
+```bash
+npm install
+npm run dev        # 起窗口 + 热更新
+npm run typecheck  # tsc --noEmit
+npm test           # vitest（只测 src/core 的纯函数）
+npm run build      # 输出 out/，可 electron 直接加载
+```
+
+**本机注意**：如果窗口起不来、报 `Cannot read properties of undefined (reading 'setPath')`，说明 shell 里带着 `ELECTRON_RUN_AS_NODE=1`（Electron 会当成纯 Node 跑）。用下面这条启动：
+
+```bash
+env -u ELECTRON_RUN_AS_NODE npm run dev
+```
+
+## 目录
+
+```
+electron/       主进程（文件 I/O、窗口）+ preload（白名单桥）
+src/core/       规则引擎：纯函数、零依赖、不碰 DOM 与 fs（判定逻辑只许写在这里）
+src/components/ 组件：只读状态 + 派发动作，不写规则
+src/state/      Zustand store（M2 起启用）
+data/           crops.json（外置数据，改数据不用重新打包）
+assets/crops/   作物图标，文件名 = id
+tests/          core 的单测
+docs/           技术方案、任务清单、规则文档、黄金样本
+```
+
+## 存档位置
+
+`%APPDATA%\XbgdFieldPlan\data\`（目录名 ASCII，发布后不可改）。产品名仍显示为「星布谷地布局规划器」。
+
+## 刻意不做的事
+
+| 不做 | 原因 |
+|---|---|
+| 导出图片 | 个人规划工具，分享走系统截图；导出图会让代码多出一整套离屏重画逻辑 |
+| 花卉布局（一期） | 杂交是另一套判定模型，后置为 M7；但 `scenes.flower` 的空网格从第一天就存在，避免以后改存档 |
+| 价格 / 收益 / 星级 | 单价随市场波动，算不准的数字比没有更伤信任 |
+| 等级 / 肥料 | 不建模，但**必须在界面上声明前提**「按满级、课题已达成、未施肥估算」 |
+| 服务端 / 账号 | 纯本地工具，不监听任何端口 |
+
+## 分发
+
+只发 portable + zip，不做 NSIS。exe **未签名**，首次运行 Windows 会拦：点「更多信息 → 仍要运行」。README 与下载页都要写这句，别等人来问。
+
+## 文档
+
+- `docs/技术方案与任务规划.md` —— 方案与技术决策（含决策记录、风险表）
+- `docs/任务清单.md` —— M0–M7 任务与当前进度
+- `docs/星布谷地种植规则.md` —— 游戏规则原始整理
+- `docs/golden/proto-0.14/` —— 黄金样本与指纹（正式版每做完一块拿它比对）

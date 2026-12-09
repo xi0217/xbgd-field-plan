@@ -1,0 +1,37 @@
+# 发布配置（M0-8 已定调）
+# 只发免安装版：exe 未签名，NSIS 安装包会多触发一层 SmartScreen 与杀软误报，
+# 而安装器带来的收益（开始菜单、卸载项）对一个个人工具并不值这个代价。
+appId: com.xingbugudi.fieldplan
+productName: 星布谷地布局规划器
+
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - out/**
+  - package.json
+
+# 数据与图标外置，不进 asar：改数据不用重新打包
+extraResources:
+  - from: data
+    to: data
+  - from: assets
+    to: assets
+
+asar: true
+compression: normal
+
+win:
+  target:
+    - target: portable
+    - target: zip
+  icon: build/icon.ico
+  # 未签名是既定事实，不要在这一项上反复纠结
+  signAndEditExecutable: true
+
+portable:
+  artifactName: ${name}-${version}-portable.exe
+
+# 与 main.ts 里 app.setPath('userData', ...) 保持一致：
+# 只用一份用户数据目录，portable 与将来的安装版共用，避免「换了个版本布局就没了」
