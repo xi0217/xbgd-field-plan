@@ -268,8 +268,6 @@ export function CanvasBoard({ spec, areaRef }: Props) {
         <OverlayLayer
           scene={scene}
           hover={hover ? { x: hover.x, y: hover.y } : null}
-          kingWindows={audit.score.kingWindows}
-          conflicts={audit.conflicts}
           channelIssues={audit.channelIssues.map((c) => ({ a: c.a, b: c.b, level: c.result.level === 'error' ? 'error' : 'warn' }))}
           variantCells={variantHighlight ? audit.variants.all : []}
           focus={focus}

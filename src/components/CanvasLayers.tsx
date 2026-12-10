@@ -12,8 +12,7 @@
 
 import { memo } from 'react'
 import { CELL, PAD, PITCH, OX, OY } from '@core/gridSpec'
-import type { Cell, CropDef, KingWindow, Scene, Zone } from '@core/types'
-import { kingWindowIndices } from '@core/king'
+import type { Cell, CropDef, Scene, Zone } from '@core/types'
 import { rectOf, type Rect } from '@core/selection'
 
 /** 作物没有配图标时，按 id 哈希出一个稳定的柔和色，保证同一种作物每次都是同一颜色 */
@@ -177,48 +176,30 @@ export function MarqueeBox({ rect, bad = false }: { rect: Rect; bad?: boolean })
 }
 
 /* ----------------------------------------------------------------------------
- * OverlayLayer — 判定结果的可视化（M4-3 / M4-4 / M4-5 / M4-11）
+ * OverlayLayer — 判定结果的可视化（M4-4 / M4-5 / M4-11）
  *
  * 这一层**全部 pointer-events-none**：它只负责让人看见，不改任何交互。
- * 五类标记按重要性从下到上叠：
- *   通道污染（框在田外围）→ 果王窗口（框住 2×2）→ 冲突格（窗口交叠处）
- *   → 变异株（每格一圈）→ 违规定位闪烁 → 悬停格
+ * 四类标记按重要性从下到上叠：
+ *   通道污染（框在田外围）→ 变异株（每格一圈）→ 违规定位闪烁 → 悬停格
  *
- * 「冲突格」是最容易做错的一处：它指两个果王窗口**共享**的格子。
- * 共享意味着两边争同一批材料，玩家看到红块就知道「这两个窗口得错开」，
- * 而不是笼统地给两个窗口都刷成红色（那样没法判断往哪边挪）。
+ * 果王窗口高亮（金框 / 红框）与冲突格红块已按用户要求从画布移除：
+ * 窗口数与「N 对抢格子」仍在右栏 ScorePanel 以文字呈现，点击列表项照样能定位闪烁，
+ * 只是不再往耕地上叠框。这里的 scene 仍被变异株 / 闪烁 / 悬停用来算格子坐标。
  * --------------------------------------------------------------------------*/
 
 export function OverlayLayer({
   scene,
   hover,
-  kingWindows,
-  conflicts,
   channelIssues,
   variantCells,
   focus,
 }: {
   scene: Scene
   hover: { x: number; y: number } | null
-  kingWindows: readonly KingWindow[]
-  conflicts: ReadonlyArray<readonly [number, number]>
   channelIssues: ReadonlyArray<{ a: Zone; b: Zone; level: 'warn' | 'error' }>
   variantCells: readonly number[]
   focus: { cells: number[]; at: number } | null
 }) {
-  const conflictWindows = new Set<number>()
-  const conflictCells = new Set<number>()
-
-  for (const [a, b] of conflicts) {
-    const wa = kingWindows[a]
-    const wb = kingWindows[b]
-    if (!wa || !wb) continue
-    conflictWindows.add(a)
-    conflictWindows.add(b)
-    const sa = new Set(kingWindowIndices(scene, wa))
-    for (const i of kingWindowIndices(scene, wb)) if (sa.has(i)) conflictCells.add(i)
-  }
-
   return (
     <div className="pointer-events-none absolute inset-0">
       {/* 通道污染：只描两块田的外框，不涂格子 —— 格子本身没问题，问题是两块田离太近 */}
@@ -239,35 +220,6 @@ export function OverlayLayer({
           ))}
         </div>
       ))}
-
-      {/* 果王窗口：金框（正常）/ 红框（与其它窗口抢格子） */}
-      {kingWindows.map((w, k) => (
-        <div
-          key={`kw-${k}`}
-          className={`absolute rounded-[8px] border border-dashed ${
-            conflictWindows.has(k) ? 'border-red/80 bg-red/[.04]' : 'border-gold/70 bg-gold/[.04]'
-          }`}
-          style={{
-            left: OX + w.x * PITCH - 3,
-            top: OY + w.y * PITCH - 3,
-            width: 2 * PITCH + 2,
-            height: 2 * PITCH + 2,
-          }}
-        />
-      ))}
-
-      {/* 冲突格：两窗口共享的位置，会被争抢 */}
-      {[...conflictCells].map((i) => {
-        const x = i % scene.cols
-        const y = Math.floor(i / scene.cols)
-        return (
-          <div
-            key={`cc-${i}`}
-            className="absolute rounded-[7px] bg-red/20"
-            style={{ left: OX + x * PITCH + PAD, top: OY + y * PITCH + PAD, width: CELL - PAD * 2, height: CELL - PAD * 2 }}
-          />
-        )
-      })}
 
       {/* 变异株：每格一圈琥珀色虚线，一眼看出哪些不能用采摘键 */}
       {variantCells.map((i) => {
