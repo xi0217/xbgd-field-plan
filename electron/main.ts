@@ -83,7 +83,7 @@ async function readCropLayer(path: string, label: string): Promise<CropLayerDto 
 }
 
 /**
- * 首次启动放一份**空补丁**模板，绝不复制内置 13 条：
+ * 首次启动放一份**空补丁**模板，绝不复制内置 12 条：
  * 用户层按 id 与内置合并，整份旧副本会在内置更新后把新作物盖回旧值（方案 11.5）。
  */
 async function ensureUserCropsFile(dataVersion: string): Promise<boolean> {
@@ -109,7 +109,7 @@ async function ensureUserCropsFile(dataVersion: string): Promise<boolean> {
 async function readCropFiles(): Promise<CropFilesDto> {
   const appLayer = await readCropLayer(appCropsPath(), '程序目录 crops.json')
   const rawVersion = (appLayer?.data as { dataVersion?: unknown } | null)?.dataVersion
-  const version = typeof rawVersion === 'string' && rawVersion.trim() !== '' ? rawVersion : '2026-12-10.1'
+  const version = typeof rawVersion === 'string' && rawVersion.trim() !== '' ? rawVersion : '2026-12-10.2'
   const created = await ensureUserCropsFile(version)
   const userLayer = await readCropLayer(USER_CROPS_FILE, '用户目录 crops.json')
   return { ok: true, app: appLayer, user: userLayer, created, userPath: USER_CROPS_FILE }

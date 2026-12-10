@@ -31,7 +31,7 @@ src/core/       规则引擎：纯函数、零依赖、不碰 DOM 与 fs（判�
 src/components/ 组件：只读状态 + 派发动作，不写规则
 src/state/      Zustand store（immer patches 撤销）+ 自动存档 / 文件 I/O / 方案库
 data/           crops.json（内置数据，同时随包外置到 resources/data/，改它不必重新打包）
-assets/crops/   13 张作物图标，文件名 = id
+assets/crops/   12 张作物图标，文件名 = id
 build/          icon.ico 应用图标（打包资源，要入库）
 tests/          core / store / 存档 / 求解器的单测
 docs/           技术方案、任务清单、规则文档、黄金样本
@@ -43,7 +43,7 @@ docs/           技术方案、任务清单、规则文档、黄金样本
 
 ## 自定义作物数据
 
-首次启动会在上面这个目录生成 `crops.json` 模板（**空补丁**，不是内置 13 条的副本）。点「文件 ▾ → 编辑作物数据（外置 JSON）…」可直接用系统编辑器打开它。
+首次启动会在上面这个目录生成 `crops.json` 模板（**空补丁**，不是内置 12 条的副本）。点「文件 ▾ → 编辑作物数据（外置 JSON）…」可直接用系统编辑器打开它。
 
 - 在 `crops` 数组里写**完整条目**（字段照程序目录 `data/crops.json`）即可新增或覆盖作物；内置作物不必复制进来。
 - 要删内置作物，把 `id` 写进 `removed`；只从文件里删掉条目不算删除。

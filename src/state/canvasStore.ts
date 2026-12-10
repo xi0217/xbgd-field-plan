@@ -63,7 +63,7 @@ const HISTORY_LIMIT = 80
  * 作物表的唯一构造入口。内置那份永远当地基，外置层只按 id 覆盖 / 追加 / 墓碑删除。
  *
  * 程序目录那份外置副本跟内置一字不差时直接跳过：它只是随包附带的备份，
- * 若当成 remote 层合并，report 会刷出 13 条「被覆盖」的假消息。只有玩家
+ * 若当成 remote 层合并，report 会刷出 12 条「被覆盖」的假消息。只有玩家
  * 真的改过它，才作为一层参与合并。
  */
 export function buildCropLoad(remote?: LayerSource | null, user?: LayerSource | null): LoadResult {

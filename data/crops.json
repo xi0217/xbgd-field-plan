@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "2026-12-10.1",
+  "dataVersion": "2026-12-10.2",
   "crops": [
     {
       "id": "wheat",
@@ -208,24 +208,6 @@
       "harvests": 3,
       "nativeSystem": null,
       "icon": "pineapple.png",
-      "flags": {
-        "noFertilize": false,
-        "noWither": false,
-        "noKing": false,
-        "noHybrid": true,
-        "requiresSpace": 0,
-        "noWitherBush": false
-      },
-      "tags": []
-    },
-    {
-      "id": "test_melon",
-      "name": "测试瓜",
-      "category": "crop",
-      "matureDays": 2,
-      "harvests": 3,
-      "nativeSystem": null,
-      "icon": "test_melon.png",
       "flags": {
         "noFertilize": false,
         "noWither": false,

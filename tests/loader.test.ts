@@ -179,13 +179,13 @@ describe('字段级合并', () => {
   })
 })
 
-describe('M2-16 硬性验收：真实 crops.json + 虚构测试瓜', () => {
+describe('M2-16 硬性验收：真实 crops.json + 虚构作物', () => {
   const raw = readFileSync(resolve('data/crops.json'), 'utf8')
   const real = JSON.parse(raw) as CropDataFile
 
-  it('真实数据能被加载器接受，13 条全部通过 schema', () => {
+  it('真实数据能被加载器接受，12 条全部通过 schema', () => {
     const r = loadCropData({ builtin: { label: 'data/crops.json', data: real } })
-    expect(r.crops).toHaveLength(13)
+    expect(r.crops).toHaveLength(12)
     expect(r.report.layers[0]?.ok).toBe(true)
     expect(r.report.warnings).toEqual([])
   })
@@ -193,18 +193,28 @@ describe('M2-16 硬性验收：真实 crops.json + 虚构测试瓜', () => {
   it('调色板按 category 分流，代码里不出现具体作物名', () => {
     const r = loadCropData({ builtin: { label: 'data/crops.json', data: real } })
     const palette = paletteOf(r, 'crop')
-    expect(palette).toHaveLength(13)
-    expect(palette.map((c) => c.id)).toContain('test_melon')
+    expect(palette).toHaveLength(12)
+    expect(palette.map((c) => c.id)).not.toContain('test_melon')
     expect(paletteOf(r, 'flower')).toHaveLength(0)
   })
 
-  it('虚构作物「测试瓜」不改代码就能放置、能评分', () => {
-    const r = loadCropData({ builtin: { label: 'data/crops.json', data: real } })
-    const melon = r.byId.get('test_melon')
-    expect(melon).toBeDefined()
+  /* 虚构作物不再放在内置数据里（2026-12-10 产品化时移除）。
+     硬性验收改由用户层注入来验证——这正是玩家自己加作物的真实路径：
+     内置数据保持 12 条真实作物，玩家在 %APPDATA% 的 crops.json 写一条新作物，
+     不改任何代码就能出现在调色板、能放置、能评分。 */
+  it('玩家在用户层加的虚构作物不改代码就能放置、能评分', () => {
+    const fakeId = 'my_new_crop'
+    const user = file(real.dataVersion, [crop(fakeId)])
+    const r = loadCropData({
+      builtin: { label: 'data/crops.json', data: real },
+      user: { label: '用户目录 crops.json', data: user },
+    })
+    expect(r.crops).toHaveLength(13)
+    expect(r.report.added).toContain(fakeId)
+    expect(r.byId.get(fakeId)).toBeDefined()
 
     const s = emptyScene(3, 3)
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) plantAt(s, x, y, 'test_melon')
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) plantAt(s, x, y, fakeId)
     const score = scoreScene(s)
     expect(score.planted).toBe(9)
     expect(score.pBigAvg).toBeGreaterThan(0)
