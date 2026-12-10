@@ -287,6 +287,28 @@ describe('规划框', () => {
     expect(st().project.scenes.crop.zones).toHaveLength(1)
     expect(cellAt(0, 0)).toMatchObject({ kind: 'planted' })
   })
+
+  it('框选删除清空框内作物 → 框跟着消失，一次撤销把作物和框一起带回', () => {
+    st().addZone({ x: 0, y: 0, cols: 2, rows: 2 })
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) st().plantAt(x, y)
+    st().setSelection({ x: 0, y: 0, cols: 2, rows: 2 })
+    st().deleteSelection()
+    expect(cellAt(0, 0)).toEqual({ kind: 'empty' })
+    expect(st().project.scenes.crop.zones).toHaveLength(0)
+
+    st().undo()
+    expect(st().project.scenes.crop.zones).toHaveLength(1)
+    expect(cellAt(0, 0)).toMatchObject({ kind: 'planted' })
+  })
+
+  it('框内还剩作物时删除一部分 → 框保留', () => {
+    st().addZone({ x: 0, y: 0, cols: 2, rows: 2 })
+    st().plantAt(0, 0)
+    st().plantAt(1, 0)
+    st().setSelection({ x: 0, y: 0, cols: 1, rows: 1 })
+    st().deleteSelection()
+    expect(st().project.scenes.crop.zones).toHaveLength(1)
+  })
 })
 
 /* ----------------------------------------------------------------------------

@@ -164,6 +164,25 @@ describe('启动恢复', () => {
     expect(crop.cells.filter((c) => c.kind === 'planted')).toHaveLength(1)
   })
 
+  it('恢复存档：清掉自动布局的空框，保留手画的空框和有作物的框', async () => {
+    const saved = layoutOf(8, 6) as {
+      project: { scenes: { crop: ReturnType<typeof emptyScene> } }
+    }
+    saved.project.scenes.crop.zones = [
+      { id: 'gen-empty', label: '自动布局 · 果王线', x: 0, y: 0, cols: 3, rows: 3, gen: true },
+      { id: 'manual-empty', label: '我的规划', x: 4, y: 0, cols: 2, rows: 2 },
+      { id: 'gen-full', label: '自动布局 · 有作物', x: 0, y: 4, cols: 1, rows: 1, gen: true },
+    ]
+    plantAt(saved.project.scenes.crop, 0, 4, 'tomato')
+
+    installWindow({ saved })
+    resetStore(8, 6)
+    expect(await hydrateFromDisk()).toBe('restored')
+
+    const zones = useCanvas.getState().project.scenes.crop.zones
+    expect(zones.map((z) => z.id)).toEqual(['manual-empty', 'gen-full'])
+  })
+
   it('恢复要清空撤销栈——否则 Ctrl+Z 会退回「恢复之前的空白」', async () => {
     installWindow({ saved: layoutOf(8, 6) })
     useCanvas.setState({ undoStack: [{ tag: 'x', t: 0, chain: [] }] })

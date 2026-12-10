@@ -19,6 +19,7 @@
  * --------------------------------------------------------------------------*/
 
 import { resizeScene } from '@core/reshape'
+import { pruneEmptyZones } from '@core/zones'
 import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/weights'
 import { useCanvas } from './canvasStore'
 import type { Project, Scene } from '@core/types'
@@ -170,6 +171,12 @@ export function startAutosave(): () => void {
  * 恢复
  * --------------------------------------------------------------------------*/
 
+/** 只清自动布局留下的空框；手动画的空框保留（那是玩家的规划意图） */
+function pruneGeneratedZones(scene: Scene): Scene {
+  const zones = pruneEmptyZones(scene, scene.zones, true)
+  return zones.length === scene.zones.length ? scene : { ...scene, zones }
+}
+
 /**
  * 从 userData 读回存档并按**当前**画布尺寸裁剪。
  * 由 App 在首次尺寸确定之后调用一次。
@@ -204,10 +211,15 @@ export async function hydrateFromDisk(): Promise<HydrateResult> {
   const crop = resizeScene(raw.project.scenes.crop, cols, rows)
   const flower = resizeScene(raw.project.scenes.flower, cols, rows)
 
+  /* 存档里可能残留「自动布局」留下的空框（旧版本删作物时没清框）。
+     只清自动生成的框：手动画的空框是玩家的规划意图，不能替他删。 */
+  const cropScene = pruneGeneratedZones(crop.scene)
+  const flowerScene = pruneGeneratedZones(flower.scene)
+
   useCanvas.setState({
     project: {
       budget: sanitizeBudget(raw.project.budget, st.project.budget),
-      scenes: { crop: crop.scene, flower: flower.scene },
+      scenes: { crop: cropScene, flower: flowerScene },
       weights: sanitizeWeights(raw.project.weights),
     },
     /* 恢复不是一次编辑：撤销栈必须清空，否则 Ctrl+Z 会退回到「恢复之前」的空白 */

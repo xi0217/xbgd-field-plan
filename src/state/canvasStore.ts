@@ -26,6 +26,7 @@ import { plantedCount } from '@core/budget'
 import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/weights'
 import { findVariants } from '@core/variant'
 import { findFreeRect, placeTemplate, type PlacementScene } from '@core/placement'
+import { pruneEmptyZones } from '@core/zones'
 import { GOAL_MODES, type GoalMode, type SolverResult } from '@core/solver'
 import { STAMPS, tileStamp, resolveRole, type StampId } from '@core/templates'
 import type { Cell, CropId, CropDataFile, Project, Quality, Scene, SceneId } from '@core/types'
@@ -237,17 +238,6 @@ export const useCanvas = create<CanvasState>()((set, get) => {
     return true
   }
 
-  /** 这个虚线框里是否已经一个作物都没有了 */
-  function isZoneEmpty(scene: Scene, z: { x: number; y: number; cols: number; rows: number }): boolean {
-    for (let dy = 0; dy < z.rows; dy++) {
-      for (let dx = 0; dx < z.cols; dx++) {
-        const c = scene.cells[(z.y + dy) * scene.cols + (z.x + dx)]
-        if (c && c.kind !== 'empty') return false
-      }
-    }
-    return true
-  }
-
   /** Scene → PlacementScene。落位层只需要「有没有作物」，结构天然兼容，不做深拷贝。 */
   function placementOf(scene: Scene): PlacementScene {
     return {
@@ -368,7 +358,7 @@ export const useCanvas = create<CanvasState>()((set, get) => {
         /* 铲空之后，完全落空的虚线框跟着消失（原型 pruneEmptyZones 的口径）。
            放在同一次 commit 里而不是追加第二次 commit —— 否则「铲掉最后一株」
            会变成两步撤销，玩家按一次 Ctrl+Z 只看到框回来了、作物没回来。 */
-        sc.zones = sc.zones.filter((z) => !isZoneEmpty(sc, z))
+        sc.zones = pruneEmptyZones(sc, sc.zones)
       })
     },
 
@@ -478,6 +468,9 @@ export const useCanvas = create<CanvasState>()((set, get) => {
             sc.cells[(r.y + dy) * sc.cols + (r.x + dx)] = { kind: 'empty' }
           }
         }
+        /* 与橡皮擦同一口径：框内作物删空后，虚线框跟着消失。
+           放在同一次 commit 里，保证一次 Ctrl+Z 同时退回作物和框。 */
+        sc.zones = pruneEmptyZones(sc, sc.zones)
       })
       if (ok) state.showToast(`已删除 ${info.filled} 格 · ${info.plants} 株`)
     },
