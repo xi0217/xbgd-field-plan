@@ -5,6 +5,14 @@ export interface IpcResult<T = unknown> {
   reason?: string
   data?: T
   path?: string
+  name?: string
+  recent?: RecentEntry[]
+}
+
+export interface RecentEntry {
+  path: string
+  name: string
+  at: number
 }
 
 export interface LayoutApi {
@@ -14,6 +22,18 @@ export interface LayoutApi {
   open: () => Promise<IpcResult>
   /** 数据目录下的 .json 文件列表 */
   list: () => Promise<string[]>
+  /** M6-1 另存为：写用户选的 .json，顺手更新最近列表 */
+  saveAs: (snapshot: unknown) => Promise<IpcResult>
+  /** M6-1 打开：传路径直接读（最近列表），不传弹对话框 */
+  openFrom: (path?: string) => Promise<IpcResult>
+  /** M6-2 最近打开列表（已过滤失效路径） */
+  recent: () => Promise<RecentEntry[]>
+  clearRecent: () => Promise<RecentEntry[]>
+}
+
+export interface WindowApi {
+  toggleTop: () => Promise<boolean>
+  topState: () => Promise<boolean>
 }
 
 export interface AppInfo {
@@ -26,6 +46,9 @@ declare global {
   interface Window {
     api: {
       layout: LayoutApi
+      window: WindowApi
+      /** 注册快捷键转发监听，返回取消订阅函数 */
+      onShortcut: (cb: (action: string) => void) => () => void
       appInfo: () => Promise<AppInfo>
     }
   }

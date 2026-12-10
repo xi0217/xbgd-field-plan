@@ -2,6 +2,7 @@
   "name": "xbgd-field-plan",
   "version": "0.1.0",
   "private": true,
+  "author": "星布谷地布局规划器",
   "description": "星布谷地作物布局概率规划器（本地工具，无服务端）",
   "main": "./out/main/index.js",
   "engines": {

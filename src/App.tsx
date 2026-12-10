@@ -103,6 +103,13 @@ export default function App() {
         st.redo()
         return
       }
+      if (mod && key === 's') {
+        /* 原型口径：Ctrl+S 是「另存为方案」，不是文件另存为。
+           文件另存走顶栏「文件 ▾」，两者语义不重叠（M4-10 注意过别做成两份保存） */
+        e.preventDefault()
+        st.setPlanDialogOpen(true)
+        return
+      }
       if (mod) return
 
       if (e.key === '1') {
@@ -138,6 +145,23 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /* M6-5 全局快捷键：窗口失焦时主进程把按键转发过来，这里只做动作分发。
+     窗口聚焦时主进程不转发（渲染层 keydown 已处理），避免一次按键执行两步。 */
+  useEffect(() => {
+    const a = typeof window !== 'undefined' ? window.api : undefined
+    if (!a?.onShortcut) return
+    return a.onShortcut((action) => {
+      const st = useCanvas.getState()
+      if (action === 'undo') st.undo()
+      else if (action === 'redo') st.redo()
+      else if (action === 'savePlan') st.setPlanDialogOpen(true)
+      else if (action === 'tool1') st.setTool('brush')
+      else if (action === 'tool2') st.setTool('eraser')
+      else if (action === 'tool3') st.setTool('select')
+      else if (action === 'tool4') st.setTool('mark')
+    })
   }, [])
 
   const hint =

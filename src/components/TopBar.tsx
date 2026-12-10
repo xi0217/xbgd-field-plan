@@ -1,13 +1,22 @@
 /* ----------------------------------------------------------------------------
- * TopBar.tsx — 场景 Tab、撤销/重做、缩放
+ * TopBar.tsx — 场景 Tab、撤销/重做、方案库、自动布局、文件与窗口、缩放
  * --------------------------------------------------------------------------*/
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useCanvas } from '@state/canvasStore'
 import { PlanPanel } from './PlanPanel'
+import { LayoutPanel } from './LayoutPanel'
+import {
+  alwaysOnTop,
+  clearRecentDocuments,
+  openDocument,
+  recentDocuments,
+  saveDocument,
+  toggleAlwaysOnTop,
+} from '@state/docIO'
+import type { RecentEntry } from '../env'
 
 export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
-  const [planOpen, setPlanOpen] = useState(false)
   const sceneId = useCanvas((s) => s.sceneId)
   const setScene = useCanvas((s) => s.setScene)
   const undo = useCanvas((s) => s.undo)
@@ -17,9 +26,28 @@ export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
   const zoom = useCanvas((s) => s.zoom)
   const setZoom = useCanvas((s) => s.setZoom)
   const setPan = useCanvas((s) => s.setPan)
+  const planOpen = useCanvas((s) => s.planDialogOpen)
+  const setPlanOpen = useCanvas((s) => s.setPlanDialogOpen)
+  const showToast = useCanvas((s) => s.showToast)
+
+  const [layoutOpen, setLayoutOpen] = useState(false)
+  const [fileOpen, setFileOpen] = useState(false)
+  const [recent, setRecent] = useState<RecentEntry[]>([])
+  const [onTop, setOnTop] = useState(false)
+
+  const refreshRecent = () => {
+    void recentDocuments().then(setRecent)
+  }
+  useEffect(() => {
+    refreshRecent()
+    void alwaysOnTop().then(setOnTop)
+  }, [])
+
+  const menuBtn =
+    'w-full rounded px-2 py-1.5 text-left text-[11px] text-sub transition hover:bg-line/40 hover:text-ink'
 
   return (
-    <header className="flex h-10 shrink-0 items-center gap-1 border-b border-line bg-panel px-2.5">
+    <header className="relative flex h-10 shrink-0 items-center gap-1 border-b border-line bg-panel px-2.5">
       <button
         onClick={() => setScene('crop')}
         className={`rounded-t border px-2.5 py-1 text-[12px] transition ${
@@ -61,16 +89,110 @@ export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
         </button>
       </div>
 
+      {/* M5 自动布局入口 */}
+      <button
+        onClick={() => setLayoutOpen(true)}
+        className="ml-2 rounded border border-green-line bg-green-soft px-2 py-0.5 text-[11px] font-medium text-green transition hover:brightness-95"
+        title="自动生成奇异 / 丰硕 / 果王布局，或盖一块 3×3 模板"
+      >
+        自动布局
+      </button>
+      {layoutOpen && <LayoutPanel spec={spec} onClose={() => setLayoutOpen(false)} />}
+
       <button
         onClick={() => setPlanOpen(!planOpen)}
-        className={`ml-2 rounded border px-2 py-0.5 text-[11px] transition ${
+        className={`ml-1 rounded border px-2 py-0.5 text-[11px] transition ${
           planOpen ? 'border-green-line bg-green-soft text-green' : 'border-line text-sub hover:border-line-2 hover:text-ink'
         }`}
-        title="方案库：保存/载入整张画布（Ctrl+Z 可退回载入）"
+        title="方案库：保存/载入整张画布（Ctrl+S，Ctrl+Z 可退回载入）"
       >
         方案
       </button>
       {planOpen && <PlanPanel onClose={() => setPlanOpen(false)} />}
+
+      {/* M6 文件 / 最近打开 / 置顶 */}
+      <div className="relative ml-1">
+        <button
+          onClick={() => {
+            setFileOpen(!fileOpen)
+            if (!fileOpen) refreshRecent()
+          }}
+          className={`rounded border px-2 py-0.5 text-[11px] transition ${
+            fileOpen ? 'border-green-line bg-green-soft text-green' : 'border-line text-sub hover:border-line-2 hover:text-ink'
+          }`}
+          title="布局文件另存 / 打开 / 最近打开 / 窗口置顶"
+        >
+          文件 ▾
+        </button>
+        {fileOpen && (
+          <div className="absolute left-0 top-9 z-40 w-[248px] rounded-md border border-line bg-panel p-1.5 shadow-lg">
+            <button
+              className={menuBtn}
+              onClick={async () => {
+                const r = await saveDocument()
+                if (!r.ok && r.message !== '已取消保存') showToast(r.message, 'warn')
+                if (r.recent) setRecent(r.recent)
+                refreshRecent()
+              }}
+            >
+              另存为文件（.json）
+            </button>
+            <button
+              className={menuBtn}
+              onClick={async () => {
+                const r = await openDocument()
+                if (!r.ok && r.message !== '已取消打开') showToast(r.message, 'warn')
+                refreshRecent()
+                setFileOpen(false)
+              }}
+            >
+              打开布局…
+            </button>
+            <div className="mt-1 border-t border-line px-2 pt-1.5 text-[9.5px] text-sub-2">
+              最近打开（最多 10 条）
+            </div>
+            <div className="max-h-[180px] overflow-auto">
+              {recent.length === 0 && <div className="px-2 py-1.5 text-[10px] text-sub-2">还没有记录</div>}
+              {recent.map((e) => (
+                <button
+                  key={e.path}
+                  className={`${menuBtn} truncate`}
+                  title={e.path}
+                  onClick={async () => {
+                    const r = await openDocument(e.path)
+                    if (!r.ok) showToast(r.message, 'warn')
+                    refreshRecent()
+                    setFileOpen(false)
+                  }}
+                >
+                  {e.name}
+                </button>
+              ))}
+            </div>
+            {recent.length > 0 && (
+              <button
+                className={`${menuBtn} text-sub-2`}
+                onClick={async () => {
+                  setRecent(await clearRecentDocuments())
+                }}
+              >
+                清空最近记录
+              </button>
+            )}
+            <div className="mt-1 border-t border-line pt-1">
+              <button
+                className={menuBtn}
+                onClick={async () => {
+                  setOnTop(await toggleAlwaysOnTop())
+                }}
+                title="小窗对照游戏时把规划器压在最上层"
+              >
+                {onTop ? '✓ 窗口已置顶（点击取消）' : '窗口置顶'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="ml-auto flex items-center gap-1 text-[11px] text-sub">
         <button

@@ -1,6 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { app, BrowserWindow, ipcMain, shell, dialog, globalShortcut } from 'electron'
+import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises'
+import { join, basename } from 'node:path'
 
 /* ----------------------------------------------------------------------------
  * 发布后不能再改的两项（M0-8 已定死）
@@ -16,13 +16,62 @@ if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
 
 const DATA_DIR = join(app.getPath('userData'), 'data')
 const LAYOUT_FILE = join(DATA_DIR, 'layout.json')
+const RECENT_FILE = join(DATA_DIR, 'recent.json')
+const RECENT_LIMIT = 10
+
+interface RecentEntry {
+  path: string
+  name: string
+  at: number
+}
+
+/** 当前主窗口。IPC 回调里拿焦点窗口可能为空（比如从托盘触发），用这份兜底。 */
+let mainWindow: BrowserWindow | null = null
 
 async function ensureDataDir(): Promise<void> {
   await mkdir(DATA_DIR, { recursive: true })
 }
 
-/* ---- IPC：只做文件 I/O，不含任何判定逻辑（规则全部留在 src/core） ---- */
+async function readRecent(): Promise<RecentEntry[]> {
+  try {
+    const raw = JSON.parse(await readFile(RECENT_FILE, 'utf8')) as unknown
+    if (!Array.isArray(raw)) return []
+    return raw.filter(
+      (e): e is RecentEntry =>
+        !!e && typeof e === 'object' && typeof (e as RecentEntry).path === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+/**
+ * M6-2 最近打开列表：最多 10 条、去重、路径失效时优雅降级（直接过滤掉，不报错）。
+ * 每次读列表都顺手清一遍不存在的路径，避免菜单里堆一堆点不开的死条目。
+ */
+async function pushRecent(filePath: string): Promise<RecentEntry[]> {
+  await ensureDataDir()
+  const kept: RecentEntry[] = []
+  for (const e of await readRecent()) {
+    if (e.path === filePath) continue
+    try {
+      await stat(e.path)
+      kept.push(e)
+    } catch {
+      /* 文件被删/移动过 → 静默丢掉 */
+    }
+  }
+  const next: RecentEntry[] = [
+    { path: filePath, name: basename(filePath), at: Date.now() },
+    ...kept,
+  ].slice(0, RECENT_LIMIT)
+  await writeFile(RECENT_FILE, JSON.stringify(next, null, 2), 'utf8')
+  return next
+}
+
+/* ---- IPC：只做文件 I/O 与窗口控制，不含任何判定逻辑（规则全部留在 src/core） ---- */
 function registerIpc(): void {
+  /* M4-10 自动保存：通道名与载荷格式属「不可改五项」，原样保留 */
   ipcMain.handle('layout:save', async (_e, snapshot: unknown) => {
     try {
       await ensureDataDir()
@@ -46,10 +95,84 @@ function registerIpc(): void {
   ipcMain.handle('layout:list', async () => {
     try {
       await ensureDataDir()
-      return (await readdir(DATA_DIR)).filter((f) => f.endsWith('.json'))
+      return (await readdir(DATA_DIR)).filter((f) => f.endsWith('.json') && f !== 'recent.json')
     } catch {
       return []
     }
+  })
+
+  /* ---- M6-1 另存为 / 打开（走系统对话框） ---- */
+  ipcMain.handle('layout:saveAs', async (_e, snapshot: unknown) => {
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+    if (!win) return { ok: false, reason: '没有可用窗口' }
+    try {
+      const r = await dialog.showSaveDialog(win, {
+        title: '保存布局',
+        defaultPath: join(app.getPath('documents'), '星布谷地布局.json'),
+        filters: [{ name: '布局文件', extensions: ['json'] }],
+      })
+      if (r.canceled || !r.filePath) return { ok: false, reason: '已取消' }
+      await writeFile(r.filePath, JSON.stringify(snapshot, null, 2), 'utf8')
+      const recent = await pushRecent(r.filePath)
+      return { ok: true, path: r.filePath, name: basename(r.filePath), recent }
+    } catch (err) {
+      return { ok: false, reason: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle('layout:openFrom', async (_e, filePath?: string) => {
+    let target = filePath
+    if (!target) {
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      if (!win) return { ok: false, reason: '没有可用窗口' }
+      const r = await dialog.showOpenDialog(win, {
+        title: '打开布局',
+        properties: ['openFile'],
+        filters: [{ name: '布局文件', extensions: ['json'] }],
+      })
+      if (r.canceled || !r.filePaths[0]) return { ok: false, reason: '已取消' }
+      target = r.filePaths[0]
+    }
+    try {
+      const data: unknown = JSON.parse(await readFile(target, 'utf8'))
+      const recent = await pushRecent(target)
+      return { ok: true, data, path: target, name: basename(target), recent }
+    } catch (err) {
+      return { ok: false, reason: (err as Error).message }
+    }
+  })
+
+  /* ---- M6-2 最近打开列表 ---- */
+  ipcMain.handle('layout:recent', async () => {
+    const list: RecentEntry[] = []
+    for (const e of await readRecent()) {
+      try {
+        await stat(e.path)
+        list.push(e)
+      } catch {
+        /* 失效路径不出现在菜单里 */
+      }
+    }
+    return list
+  })
+
+  ipcMain.handle('layout:clearRecent', async () => {
+    await ensureDataDir()
+    await writeFile(RECENT_FILE, '[]', 'utf8')
+    return []
+  })
+
+  /* ---- M6-4 窗口置顶 ---- */
+  ipcMain.handle('window:toggleTop', () => {
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+    if (!win) return false
+    const next = !win.isAlwaysOnTop()
+    win.setAlwaysOnTop(next)
+    return next
+  })
+  ipcMain.handle('window:topState', () => {
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+    return win ? win.isAlwaysOnTop() : false
   })
 
   ipcMain.handle('app:info', async () => ({
@@ -57,6 +180,46 @@ function registerIpc(): void {
     userData: app.getPath('userData'),
     version: app.getVersion(),
   }))
+}
+
+/* ----------------------------------------------------------------------------
+ * M6-5 全局快捷键
+ *
+ * 只在**窗口失焦**时注册：窗口聚焦时渲染层自己的 keydown 已经处理了 Ctrl+Z/Y、
+ * Ctrl+S 与数字键，若此时再挂一套全局钩子会双触发（一次按键撤销两步）。
+ * 数字键 1–4 **不注册全局**：单字符全局钩子会抢走其它软件里的数字输入，
+ * 代价远大于收益；窗口内的数字键切工具照常可用。
+ * --------------------------------------------------------------------------*/
+const GLOBAL_SHORTCUTS: Array<[string, string]> = [
+  ['CommandOrControl+Z', 'undo'],
+  ['CommandOrControl+Shift+Z', 'redo'],
+  ['CommandOrControl+Y', 'redo'],
+  ['CommandOrControl+S', 'savePlan'],
+]
+
+function unregisterGlobal(): void {
+  for (const [accel] of GLOBAL_SHORTCUTS) {
+    try {
+      globalShortcut.unregister(accel)
+    } catch {
+      /* 未注册时 unregister 无副作用，忽略 */
+    }
+  }
+}
+
+function registerGlobal(win: BrowserWindow): void {
+  for (const [accel, action] of GLOBAL_SHORTCUTS) {
+    try {
+      globalShortcut.register(accel, () => {
+        /* 焦点回到本窗口时不转发，交给渲染层 keydown */
+        if (BrowserWindow.getFocusedWindow() === win) return
+        if (!win.isVisible() || win.isDestroyed()) return
+        win.webContents.send('shortcut:fire', action)
+      })
+    } catch {
+      /* 该组合被系统/其它应用占用时跳过，不影响其余快捷键 */
+    }
+  }
 }
 
 function createWindow(): void {
@@ -79,8 +242,15 @@ function createWindow(): void {
       sandbox: false,
     },
   })
+  mainWindow = win
 
   win.once('ready-to-show', () => win.show())
+  win.on('focus', () => unregisterGlobal())
+  win.on('blur', () => registerGlobal(win))
+  win.on('closed', () => {
+    unregisterGlobal()
+    if (mainWindow === win) mainWindow = null
+  })
 
   /* 外链一律走系统浏览器，不在应用内开新窗口 */
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -101,6 +271,7 @@ void app.whenReady().then(() => {
   })
 })
 
+app.on('will-quit', () => globalShortcut.unregisterAll())
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })

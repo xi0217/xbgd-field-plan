@@ -25,6 +25,9 @@ import { cloneScene, PLAN_LIMIT, readPlans, writePlans, type SavedPlan } from '.
 import { plantedCount } from '@core/budget'
 import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/weights'
 import { findVariants } from '@core/variant'
+import { findFreeRect, placeTemplate, type PlacementScene } from '@core/placement'
+import { GOAL_MODES, type GoalMode, type SolverResult } from '@core/solver'
+import { STAMPS, tileStamp, resolveRole, type StampId } from '@core/templates'
 import type { Cell, CropId, CropDataFile, Project, Quality, Scene, SceneId } from '@core/types'
 
 enablePatches()
@@ -63,6 +66,9 @@ const crops: LoadResult = loadCropData({
 const INIT_COLS = 12
 const INIT_ROWS = 9
 
+/** 自动布局默认选株：从加载结果里取，不在代码里写死任何作物名（M2-2 的硬约束） */
+const INITIAL_PALETTE = paletteOf(crops, 'crop')
+
 function emptyScene(cols: number, rows: number, scene: SceneId): Scene {
   return {
     scene,
@@ -82,6 +88,24 @@ function initialProject(): Project {
     },
     weights: DEFAULT_WEIGHTS,
   }
+}
+
+/** M5 自动布局配置。只存配置不存结果——结果落进 project，撤销栈能完整回退。 */
+export interface LayoutConfig {
+  target: CropId
+  mates: CropId[]
+  n: number
+  kp: number
+  goal: GoalMode
+}
+
+/** 一次生成/印章的落地报告，供面板与 toast 共用同一份文案。 */
+export interface ApplyReport {
+  ok: boolean
+  message: string
+  warning: string | null
+  x: number
+  y: number
 }
 
 export interface CanvasState {
@@ -121,6 +145,8 @@ export interface CanvasState {
    * 放进 store，HMR 不动它，生产环境也只认这一个真相。
    */
   hydrated: boolean
+  /** Ctrl+S / 全局快捷键要能开「方案保存」面板，故把开关放 store 而非组件局部状态 */
+  planDialogOpen: boolean
 
   /* ---- 派生读取 ---- */
   current: () => Scene
@@ -131,6 +157,7 @@ export interface CanvasState {
 
   /* ---- 动作 ---- */
   setScene: (id: SceneId) => void
+  setPlanDialogOpen: (open: boolean) => void
   setTool: (t: Tool) => void
   setPaintCrop: (id: CropId) => void
   setMarkQ: (q: Quality) => void
@@ -155,6 +182,14 @@ export interface CanvasState {
   renameZone: (id: string, label: string) => void
   removeZone: (id: string) => void
   setBudget: (n: number) => void
+
+  /* M5 自动布局与模板印章 -------------------------------------------------- */
+  layout: LayoutConfig
+  setLayout: (patch: Partial<LayoutConfig>) => void
+  /** 把求解结果铺到作物田空地（左上优先 + 1 格隔离带），返回落地报告 */
+  applyGenerated: (result: SolverResult, target: CropId, mates: readonly CropId[]) => ApplyReport
+  /** 模板印章；into 非空时铺进选区（不覆盖已有作物） */
+  stampTemplate: (id: StampId, target: CropId, mates: readonly CropId[], into?: Rect | null) => ApplyReport
 
   savePlan: (name: string) => boolean
   loadPlan: (id: string) => void
@@ -213,6 +248,17 @@ export const useCanvas = create<CanvasState>()((set, get) => {
     return true
   }
 
+  /** Scene → PlacementScene。落位层只需要「有没有作物」，结构天然兼容，不做深拷贝。 */
+  function placementOf(scene: Scene): PlacementScene {
+    return {
+      scene: scene.scene,
+      cols: scene.cols,
+      rows: scene.rows,
+      cells: scene.cells,
+      zones: scene.zones,
+    }
+  }
+
   function guardCrop(id: CropId, sceneId: SceneId): { ok: boolean; why?: string } {
     const def = get().crops.byId.get(id)
     if (!def) return { ok: false, why: '未知作物' }
@@ -247,6 +293,16 @@ export const useCanvas = create<CanvasState>()((set, get) => {
     variantHighlight: false,
     directPick: [],
     hydrated: false,
+    planDialogOpen: false,
+    layout: {
+      /* 默认目标取调色板里第一条真实作物；陪种取紧随其后的三条。
+         不写死作物名常量，保证「加一条 JSON 就能用」。 */
+      target: INITIAL_PALETTE[0]?.id ?? '',
+      mates: INITIAL_PALETTE.slice(1, 4).map((c) => c.id),
+      n: 55,
+      kp: 6,
+      goal: 'king',
+    },
 
     current: () => get().project.scenes[get().sceneId],
     palette: () => paletteOf(get().crops, get().sceneId === 'flower' ? 'flower' : 'crop'),
@@ -264,6 +320,7 @@ export const useCanvas = create<CanvasState>()((set, get) => {
         set({ paintCrop: first.id })
       }
     },
+    setPlanDialogOpen: (open) => set({ planDialogOpen: open }),
     setTool: (t) => set({ tool: t, selection: t === 'select' ? get().selection : null, marquee: null }),
     setPaintCrop: (id) => set({ paintCrop: id, tool: 'brush' }),
     setMarkQ: (q) => set({ markQ: q }),
@@ -522,6 +579,155 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       commit('budget', (draft) => {
         draft.budget = v
       })
+    },
+
+    /* ---- M5 自动布局与模板印章 ------------------------------------------- */
+
+    setLayout: (patch) => {
+      const cur = get().layout
+      const merged = { ...cur, ...patch }
+      const goal = GOAL_MODES.some((g) => g.id === merged.goal) ? merged.goal : cur.goal
+      const mates = merged.mates.filter((id) => id !== merged.target).slice(0, 8)
+      set({
+        layout: {
+          target: merged.target,
+          mates,
+          n: Math.max(9, Math.min(200, Math.floor(merged.n))),
+          kp: Math.max(0, Math.min(60, Math.round(merged.kp))),
+          goal,
+        },
+      })
+    },
+
+    applyGenerated: (result, target, mates) => {
+      const fail = (message: string): ApplyReport => ({ ok: false, message, warning: null, x: 0, y: 0 })
+      if (result.W <= 0 || result.H <= 0) {
+        return fail('当前画布排不出这片田：把占用格数调大些，或换一个更大的画布')
+      }
+      const state = get()
+      const s = state.project.scenes.crop
+      const spot = findFreeRect(placementOf(s), result.W, result.H, { gap: 1 })
+      if (!spot) {
+        return fail(
+          `画布剩余空地不够：需要 ${result.W}×${result.H} 再加 1 格隔离带。缩小占用格数，或先清掉一些作物`,
+        )
+      }
+      const { x, y } = spot
+      const w = result.W
+      const h = result.H
+      const ok = commit('gen', (draft) => {
+        const sc = draft.scenes.crop
+        for (let dy = 0; dy < h; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            const c = result.cells[dy * w + dx]
+            if (!c || c.role === null) continue
+            const cropId = resolveRole(c.role, target, mates)
+            if (!cropId) continue
+            sc.cells[(y + dy) * sc.cols + (x + dx)] = {
+              kind: 'planted',
+              crop: cropId,
+              quality: c.quality ?? 'normal',
+              matured: true,
+            }
+          }
+        }
+        const label = result.engine === 'king' ? '果王线' : result.engine === 'odd' ? '奇异' : '丰硕'
+        sc.zones.push({
+          id: `zone-gen-${Date.now().toString(36)}-${sc.zones.length}`,
+          label: `自动布局 · ${label} · ${w}×${h}`,
+          x,
+          y,
+          cols: w,
+          rows: h,
+          gen: true,
+          fieldType: result.engine === 'king' ? 'king' : result.engine === 'odd' ? 'odd' : 'abundant',
+          area: result.n,
+        })
+      })
+      if (!ok) return fail('这次生成没有改动画布')
+      set({ sceneId: 'crop', selection: null, marquee: null, dropPreview: null })
+      const over = plantedCount(get().project.scenes.crop) - get().project.budget
+      const warning = over > 0 ? `已超耕地上限 ${over} 格` : null
+      const body =
+        result.engine === 'king'
+          ? `已铺 ${result.windows} 个果王窗口（${result.used} 格）· 左上角第 ${x + 1},${y + 1} 格起，四周留了 1 格隔离带`
+          : `已铺 ${result.targetCount} 株目标 + ${result.mateCells} 格陪种 · 左上角第 ${x + 1},${y + 1} 格起`
+      const message = warning ? `${body} · ${warning}` : body
+      state.showToast(message, warning ? 'warn' : 'info')
+      return { ok: true, message, warning, x, y }
+    },
+
+    stampTemplate: (id, target, mates, into) => {
+      const fail = (message: string): ApplyReport => ({ ok: false, message, warning: null, x: 0, y: 0 })
+      const def = STAMPS.find((t) => t.id === id)
+      if (!def) return fail('未知模板')
+      const state = get()
+      const s = state.project.scenes.crop
+      let x: number
+      let y: number
+      let w: number
+      let h: number
+      let warning: string | null = null
+
+      if (into) {
+        x = Math.max(0, Math.min(into.x, s.cols - 1))
+        y = Math.max(0, Math.min(into.y, s.rows - 1))
+        w = Math.min(into.cols, s.cols - x)
+        h = Math.min(into.rows, s.rows - y)
+        if (w <= 0 || h <= 0) return fail('选区不在画布范围内')
+        /* 选区模式下自己检查一次：findFreeRect 那边没参与，不能覆盖已有作物 */
+        for (let dy = 0; dy < h; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            const c = s.cells[(y + dy) * s.cols + (x + dx)]
+            if (c && c.kind !== 'empty') return fail('选区里已经有作物或坑位，模板不会覆盖它们')
+          }
+        }
+      } else {
+        const r = placeTemplate(placementOf(s), id, { w: def.w, h: def.h })
+        if (!r.ok) return fail(r.message)
+        x = r.x
+        y = r.y
+        w = r.w
+        h = r.h
+        warning = r.warning
+      }
+
+      const degraded = warning !== null
+      const cells = tileStamp(id, w, h, mates.length)
+      const ok = commit('stamp', (draft) => {
+        const sc = draft.scenes.crop
+        for (let dy = 0; dy < h; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            const c = cells[dy * w + dx]
+            if (!c || c.role === null) continue
+            const cropId = resolveRole(c.role, target, mates)
+            if (!cropId) continue
+            sc.cells[(y + dy) * sc.cols + (x + dx)] = {
+              kind: 'planted',
+              crop: cropId,
+              quality: 'normal',
+              matured: true,
+            }
+          }
+        }
+        sc.zones.push({
+          id: `zone-stamp-${Date.now().toString(36)}-${sc.zones.length}`,
+          label: `${def.label} · ${w}×${h}`,
+          x,
+          y,
+          cols: w,
+          rows: h,
+          fieldType: def.fieldType,
+        })
+      })
+      if (!ok) return fail('这次盖章没有改动画布')
+      set({ sceneId: 'crop', selection: null, marquee: null, dropPreview: null })
+      const over = plantedCount(get().project.scenes.crop) - get().project.budget
+      if (over > 0) warning = `${warning ? `${warning} · ` : ''}已超耕地上限 ${over} 格`
+      const body = `已盖上一块${def.label} ${w}×${h} · 第 ${x + 1} 列 / 第 ${y + 1} 行起`
+      const message = warning ? `${body} · ${warning}` : body
+      state.showToast(message, over > 0 || degraded ? 'warn' : 'info')
+      return { ok: true, message, warning, x, y }
     },
 
     focusCells: (cells) => {

@@ -3,7 +3,8 @@ node_modules/
 dist/
 out/
 release/
-build/
+# build/ 里放的是 electron-builder 的应用图标（icon.ico / icon.png），属项目资产要入库，
+# 整目录忽略会导致换机打包没图标。打包产物在 release/，已被上面那行挡住。
 *.tsbuildinfo
 
 # 会话数据（WorkBuddy 记忆日志等，属工具产物，不属项目资产）

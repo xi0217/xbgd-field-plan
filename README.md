@@ -2,16 +2,18 @@
 
 作物田布局的概率规划工具：在一整块网格上排布作物，实时给出每格丰硕 / 奇异概率与果王候选窗口，并指出哪些摆法会白白浪费材料。
 
-**当前状态**：M1 工程骨架跑通（空窗口 + 网格量尺），规则引擎（M2）尚未接入。原型 v0.14 冻结在 tag `proto-0.14`。
+**当前状态（2026-12-10）**：M0–M6 关键路径全部完成（规则引擎、画布编辑、评分校验、自动布局、桌面能力、打包），**228 个单测全过、typecheck / build / CDP 实测通过**，已产出 portable + zip 安装包。原型 v0.14 冻结在 tag `proto-0.14`。
+唯一剩余的是 **M7 花卉布局（9 项，后置可选）**——文档定的触发条件是「真实用下来确实需要花田」，开工前需产品拍板；分期约束三条已提前满足。
 
 ## 怎么跑
 
 ```bash
 npm install
 npm run dev        # 起窗口 + 热更新
-npm run typecheck  # tsc --noEmit
-npm test           # vitest（只测 src/core 的纯函数）
+npm run typecheck  # tsc --noEmit（TS 5 strict + noUncheckedIndexedAccess）
+npm test           # vitest（core 纯函数 + store + 存档 + 求解器，228 用例）
 npm run build      # 输出 out/，可 electron 直接加载
+npm run dist       # 打包 portable + zip 到 release/
 ```
 
 **本机注意**：如果窗口起不来、报 `Cannot read properties of undefined (reading 'setPath')`，说明 shell 里带着 `ELECTRON_RUN_AS_NODE=1`（Electron 会当成纯 Node 跑）。用下面这条启动：
@@ -25,11 +27,13 @@ env -u ELECTRON_RUN_AS_NODE npm run dev
 ```
 electron/       主进程（文件 I/O、窗口）+ preload（白名单桥）
 src/core/       规则引擎：纯函数、零依赖、不碰 DOM 与 fs（判定逻辑只许写在这里）
+                 另含 solver.ts 自动布局求解器、templates.ts 模板印章
 src/components/ 组件：只读状态 + 派发动作，不写规则
-src/state/      Zustand store（M2 起启用）
+src/state/      Zustand store（immer patches 撤销）+ 自动存档 / 文件 I/O / 方案库
 data/           crops.json（外置数据，改数据不用重新打包）
-assets/crops/   作物图标，文件名 = id
-tests/          core 的单测
+assets/crops/   13 张作物图标，文件名 = id
+build/          icon.ico 应用图标（打包资源，要入库）
+tests/          core / store / 存档 / 求解器的单测
 docs/           技术方案、任务清单、规则文档、黄金样本
 ```
 
