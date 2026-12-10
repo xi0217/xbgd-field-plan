@@ -239,14 +239,16 @@ export function OverlayLayer({
         )
       })}
 
-      {/* 违规定位闪烁：key 用 at，同一组格子再点一次也会重播动画 */}
+      {/* 违规定位：key 用 at，同一组格子再点一次也会重播动画。
+          底色常驻、闪烁只是叠加的强调 —— 动画结束后仍留一圈淡红，
+          否则只剩 2px 描边，鼠标一移开视觉上就像框「消失」了。 */}
       {focus?.cells.map((i, k) => {
         const x = i % scene.cols
         const y = Math.floor(i / scene.cols)
         return (
           <div
             key={`fo-${focus.at}-${i}-${k}`}
-            className="absolute rounded-[7px] border-2 border-red"
+            className="absolute rounded-[7px] border-2 border-red bg-red/20"
             style={{
               left: OX + x * PITCH + PAD - 2,
               top: OY + y * PITCH + PAD - 2,
