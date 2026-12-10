@@ -5,8 +5,8 @@
  * 这里测的是「动作的后果」，不是渲染 —— 渲染靠 dev + CDP 实测。
  * --------------------------------------------------------------------------*/
 
-import { beforeEach, describe, expect, it } from 'vitest'
-import { useCanvas } from '../src/state/canvasStore'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FOCUS_FADE_DELAY_MS, FOCUS_FADE_MS, useCanvas } from '../src/state/canvasStore'
 import { DEFAULT_WEIGHTS } from '../src/core/weights'
 import type { Cell, CropDef, Scene } from '../src/core/types'
 
@@ -21,6 +21,7 @@ function mkScene(cols: number, rows: number, id: 'crop' | 'flower'): Scene {
 }
 
 function reset() {
+  useCanvas.getState().clearFocus()
   useCanvas.setState({
     project: {
       budget: 55,
@@ -40,6 +41,7 @@ function reset() {
     toast: null,
     undoStack: [],
     redoStack: [],
+    focus: null,
   })
 }
 
@@ -378,5 +380,45 @@ describe('方案库', () => {
     st().savePlan('A')
     st().deletePlan(st().plans[0]!.id)
     expect(st().plans).toHaveLength(0)
+  })
+})
+
+describe('违规定位自动淡出', () => {
+  const total = FOCUS_FADE_DELAY_MS + FOCUS_FADE_MS
+
+  it('定位几秒后自己清空，格子被铲空也不会留空红框', () => {
+    vi.useFakeTimers()
+    try {
+      st().focusCells([1, 2])
+      expect(st().focus?.cells).toEqual([1, 2])
+      vi.advanceTimersByTime(total - 1)
+      expect(st().focus).not.toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(st().focus).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('重复点击时旧计时器不会误清新的定位', () => {
+    vi.useFakeTimers()
+    try {
+      st().focusCells([3])
+      vi.advanceTimersByTime(total - 100)
+      st().focusCells([4])
+      vi.advanceTimersByTime(101)
+      expect(st().focus?.cells).toEqual([4])
+      vi.advanceTimersByTime(total - 101)
+      expect(st().focus).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('切换画布场景会立即取消定位，避免编号指到别的格子', () => {
+    st().focusCells([0])
+    expect(st().focus).not.toBeNull()
+    st().setScene('flower')
+    expect(st().focus).toBeNull()
   })
 })

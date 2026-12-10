@@ -50,8 +50,8 @@ body {
 /* 骨架期的 .grid-cell 已在 M3 删除：格子改成组件内绝对定位，
    颜色与描边由 Tailwind class 表达（背景、圆角、内描边各不相同，写在 CSS 里要开三个分支） */
 
-/* 违规定位：点列表里的某一条，对应格子闪三下。
-   用 CSS 动画而不是 JS 定时器 —— 定时器要在组件挂载/卸载/重播三处都管，容易漏。 */
+/* 违规定位：点列表里的某一条，对应格子闪三下，停一会儿再淡出。
+   闪烁与淡出都交给 CSS；store 只在淡出结束后把 focus 清掉，动画重播不依赖组件生命周期。 */
 @keyframes xb-flash {
   0%,
   100% {
@@ -60,5 +60,14 @@ body {
   45% {
     opacity: 1;
     background-color: rgba(192, 82, 69, 0.18);
+  }
+}
+
+@keyframes xb-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }

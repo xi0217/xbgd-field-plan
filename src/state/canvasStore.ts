@@ -210,6 +210,19 @@ export interface CanvasState {
 
 let toastSeq = 0
 
+/** 违规定位的显示节奏：闪三下 → 停留 → 淡出。CSS 动画与这里共用同一组常量。 */
+export const FOCUS_FADE_DELAY_MS = 2400
+export const FOCUS_FADE_MS = 600
+const FOCUS_TOTAL_MS = FOCUS_FADE_DELAY_MS + FOCUS_FADE_MS
+let focusTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelFocusTimer() {
+  if (focusTimer !== null) {
+    clearTimeout(focusTimer)
+    focusTimer = null
+  }
+}
+
 export const useCanvas = create<CanvasState>()((set, get) => {
   /* --------------------------------------------------------------------------
    * 提交一次变更：produceWithPatches → 压历史 → 写 project
@@ -301,8 +314,10 @@ export const useCanvas = create<CanvasState>()((set, get) => {
     canRedo: () => get().redoStack.length > 0,
 
     setScene: (id) => {
-      /* 切换场景不销毁数据，只换渲染对象；选区属于画布坐标，但内容不同，一并清掉 */
-      set({ sceneId: id, selection: null, marquee: null, dropPreview: null, selectedZoneId: null })
+      /* 切换场景不销毁数据，只换渲染对象；选区属于画布坐标，但内容不同，一并清掉。
+         定位的格子编号也跟着场景变，留着会指错格，直接取消。 */
+      cancelFocusTimer()
+      set({ sceneId: id, focus: null, selection: null, marquee: null, dropPreview: null, selectedZoneId: null })
       /* 切到花田时画笔必须换成花卉，否则下一次点击会被场景隔离拦下来 */
       const list = paletteOf(get().crops, id === 'flower' ? 'flower' : 'crop')
       const first = list[0]
@@ -725,10 +740,21 @@ export const useCanvas = create<CanvasState>()((set, get) => {
 
     focusCells: (cells) => {
       if (cells.length === 0) return
-      set({ focus: { cells: [...cells], at: Date.now() } })
+      cancelFocusTimer()
+      const at = Date.now()
+      set({ focus: { cells: [...cells], at } })
+      /* 点过一次就自己收场，不需要用户再点哪里取消；格子被铲空后也不会留一圈空红框。
+         回调里核对 at，防止旧计时器误清掉后来新点的定位。 */
+      focusTimer = setTimeout(() => {
+        focusTimer = null
+        if (get().focus?.at === at) set({ focus: null })
+      }, FOCUS_TOTAL_MS)
     },
 
-    clearFocus: () => set({ focus: null }),
+    clearFocus: () => {
+      cancelFocusTimer()
+      set({ focus: null })
+    },
 
     toggleVariantHighlight: () => {
       const state = get()

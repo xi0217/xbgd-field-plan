@@ -14,6 +14,7 @@ import { memo } from 'react'
 import { CELL, PAD, PITCH, OX, OY } from '@core/gridSpec'
 import type { Cell, CropDef, Scene, Zone } from '@core/types'
 import { rectOf, type Rect } from '@core/selection'
+import { FOCUS_FADE_DELAY_MS, FOCUS_FADE_MS } from '@state/canvasStore'
 
 /** 作物没有配图标时，按 id 哈希出一个稳定的柔和色，保证同一种作物每次都是同一颜色 */
 export function cropTint(id: string): string {
@@ -240,8 +241,8 @@ export function OverlayLayer({
       })}
 
       {/* 违规定位：key 用 at，同一组格子再点一次也会重播动画。
-          底色常驻、闪烁只是叠加的强调 —— 动画结束后仍留一圈淡红，
-          否则只剩 2px 描边，鼠标一移开视觉上就像框「消失」了。 */}
+          闪完先留一圈淡红便于看清位置，再自动淡出；store 在淡出结束后清掉 focus，
+          所以把作物铲空后不会留下一圈「没有作物却还在」的空红框。 */}
       {focus?.cells.map((i, k) => {
         const x = i % scene.cols
         const y = Math.floor(i / scene.cols)
@@ -254,7 +255,7 @@ export function OverlayLayer({
               top: OY + y * PITCH + PAD - 2,
               width: CELL - PAD * 2 + 4,
               height: CELL - PAD * 2 + 4,
-              animation: 'xb-flash .44s ease-in-out 3',
+              animation: `xb-flash .44s ease-in-out 3, xb-fade ${FOCUS_FADE_MS}ms ease-in ${FOCUS_FADE_DELAY_MS}ms forwards`,
             }}
           />
         )
