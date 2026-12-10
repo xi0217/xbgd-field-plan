@@ -47,12 +47,5 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 骨架期的网格：等 M3 接入交互后，这里会换成组件内的绝对定位格子 */
-.grid-cell {
-  position: absolute;
-  width: 44px;
-  height: 44px;
-  border-radius: 4px;
-  background: #faf8f2;
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
+/* 骨架期的 .grid-cell 已在 M3 删除：格子改成组件内绝对定位，
+   颜色与描边由 Tailwind class 表达（背景、圆角、内描边各不相同，写在 CSS 里要开三个分支） */

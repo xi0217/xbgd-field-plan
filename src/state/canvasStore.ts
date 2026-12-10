@@ -1,0 +1,615 @@
+/* ----------------------------------------------------------------------------
+ * canvasStore.ts — 画布状态与全部编辑动作（M3 的中枢）
+ *
+ * 三条设计约束：
+ *
+ * 1. **`project` 是唯一要存盘的东西**，也是「不可改五项」之一。工具、画笔、
+ *    选区、缩放全在它外面——重开应用时这些不该被恢复（回到上次的工具状态很烦人）。
+ *
+ * 2. **撤销用 immer patches，不用全量快照。** 原型的 80 步 × 90 格全量拷贝能跑，
+ *    但那是把一整张画布复制 80 次；patches 一次绘制通常只有 1–3 条，
+ *    内存差两个数量级。同类操作 900ms 合并的规则照搬（连续拖动不该吐出 40 步）。
+ *
+ * 3. **种下去的作物默认 `matured: true`。** 规划器里没有时间轴，玩家摆的是
+ *    「都成熟时会长成什么样」。若默认未成熟，果王窗口一个都算不出来——
+ *    那不是保守，那是把工具做瞎了。真实成熟时间由 M4 的日程面板另行呈现。
+ * --------------------------------------------------------------------------*/
+
+import { create } from 'zustand'
+import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'immer'
+import builtinData from '../../data/crops.json'
+import { loadCropData, paletteOf, type LoadResult } from '@core/cropsLoader'
+import { checkDrop, moveRect, rectOf, selectionInfo, zonesAfterMove, type Rect, type Point } from '@core/selection'
+import { reshapeNotice, resizeScene } from '@core/reshape'
+import { cloneScene, PLAN_LIMIT, readPlans, writePlans, type SavedPlan } from './plans'
+import { plantedCount } from '@core/budget'
+import { DEFAULT_WEIGHTS } from '@core/weights'
+import type { Cell, CropId, CropDataFile, Project, Quality, Scene, SceneId } from '@core/types'
+
+enablePatches()
+
+export type Tool = 'brush' | 'eraser' | 'select' | 'mark'
+export type ToastKind = 'info' | 'warn' | 'error'
+
+export interface Toast {
+  id: number
+  text: string
+  kind: ToastKind
+}
+
+interface PatchStep {
+  patches: Patch[]
+  inverse: Patch[]
+}
+
+interface HistoryEntry {
+  tag: string
+  t: number
+  /** 同一批操作合并成一条：顺序应用 patches 即重做，逆序应用 inverse 即撤销 */
+  chain: PatchStep[]
+}
+
+/** 同类操作合并窗口（毫秒）。与原型一致 */
+const COALESCE_MS = 900
+/** 历史上限（步）。与原型一致 */
+const HISTORY_LIMIT = 80
+
+const crops: LoadResult = loadCropData({
+  builtin: { label: '内置 data/crops.json', data: builtinData as CropDataFile },
+})
+
+/** 初始尺寸。真实尺寸由容器测量后在 mounted 时 resize 过来 */
+const INIT_COLS = 12
+const INIT_ROWS = 9
+
+function emptyScene(cols: number, rows: number, scene: SceneId): Scene {
+  return {
+    scene,
+    cols,
+    rows,
+    cells: Array.from({ length: cols * rows }, (): Cell => ({ kind: 'empty' })),
+    zones: [],
+  }
+}
+
+function initialProject(): Project {
+  return {
+    budget: 55,
+    scenes: {
+      crop: emptyScene(INIT_COLS, INIT_ROWS, 'crop'),
+      flower: emptyScene(INIT_COLS, INIT_ROWS, 'flower'),
+    },
+    weights: DEFAULT_WEIGHTS,
+  }
+}
+
+export interface CanvasState {
+  project: Project
+  sceneId: SceneId
+  tool: Tool
+  paintCrop: CropId
+  /** 标记工具当前档位。'normal' = 清除标记 */
+  markQ: Quality
+  selection: Rect | null
+  /** 选区拖拽中的落点预览 */
+  dropPreview: Rect | null
+  /** 拖拽中的框选预览 */
+  marquee: Rect | null
+  selectedZoneId: string | null
+  zoom: number
+  pan: Point
+  toast: Toast | null
+  undoStack: HistoryEntry[]
+  redoStack: HistoryEntry[]
+  crops: LoadResult
+  /** 方案库。启动时从 localStorage 读，M6 换成走 IPC 的文件存储 */
+  plans: SavedPlan[]
+
+  /* ---- 派生读取 ---- */
+  current: () => Scene
+  palette: () => ReturnType<typeof paletteOf>
+  budgetUsed: () => number
+  canUndo: () => boolean
+  canRedo: () => boolean
+
+  /* ---- 动作 ---- */
+  setScene: (id: SceneId) => void
+  setTool: (t: Tool) => void
+  setPaintCrop: (id: CropId) => void
+  setMarkQ: (q: Quality) => void
+  setSelection: (r: Rect | null) => void
+  setMarquee: (r: Rect | null) => void
+  setDropPreview: (r: Rect | null) => void
+  setSelectedZone: (id: string | null) => void
+  setZoom: (z: number) => void
+  setPan: (p: Point) => void
+  showToast: (text: string, kind?: ToastKind) => void
+  dismissToast: () => void
+
+  plantAt: (x: number, y: number) => boolean
+  eraseAt: (x: number, y: number) => boolean
+  markAt: (x: number, y: number) => boolean
+  markSelection: (q: Quality) => void
+  fillSelection: () => void
+  deleteSelection: () => void
+  moveSelection: (to: Point) => void
+  resize: (cols: number, rows: number) => void
+  addZone: (r: Rect) => void
+  renameZone: (id: string, label: string) => void
+  removeZone: (id: string) => void
+  setBudget: (n: number) => void
+
+  savePlan: (name: string) => boolean
+  loadPlan: (id: string) => void
+  deletePlan: (id: string) => void
+
+  undo: () => void
+  redo: () => void
+}
+
+let toastSeq = 0
+
+export const useCanvas = create<CanvasState>()((set, get) => {
+  /* --------------------------------------------------------------------------
+   * 提交一次变更：produceWithPatches → 压历史 → 写 project
+   * 空 patch 不入栈（比如点了一格已经是同品种的地，不该产生「可撤销」的假动作）
+   * ------------------------------------------------------------------------*/
+  function commit(tag: string, recipe: (draft: Project) => void): boolean {
+    const state = get()
+    const [next, patches, inverse] = produceWithPatches(state.project, recipe)
+    if (patches.length === 0) return false
+
+    const now = Date.now()
+    const stack = [...state.undoStack]
+    const last = stack[stack.length - 1]
+    const step: PatchStep = { patches, inverse }
+
+    if (last && last.tag === tag && now - last.t < COALESCE_MS) {
+      last.chain = [...last.chain, step]
+      last.t = now
+      stack[stack.length - 1] = last
+    } else {
+      stack.push({ tag, t: now, chain: [step] })
+      if (stack.length > HISTORY_LIMIT) stack.shift()
+    }
+
+    set({ project: next, undoStack: stack, redoStack: [] })
+    return true
+  }
+
+  /** 这个虚线框里是否已经一个作物都没有了 */
+  function isZoneEmpty(scene: Scene, z: { x: number; y: number; cols: number; rows: number }): boolean {
+    for (let dy = 0; dy < z.rows; dy++) {
+      for (let dx = 0; dx < z.cols; dx++) {
+        const c = scene.cells[(z.y + dy) * scene.cols + (z.x + dx)]
+        if (c && c.kind !== 'empty') return false
+      }
+    }
+    return true
+  }
+
+  function guardCrop(id: CropId, sceneId: SceneId): { ok: boolean; why?: string } {
+    const def = get().crops.byId.get(id)
+    if (!def) return { ok: false, why: '未知作物' }
+    const wantFlower = sceneId === 'flower'
+    if ((def.category === 'flower') !== wantFlower) {
+      return {
+        ok: false,
+        why: wantFlower ? '这里是花田，只能种花卉' : '这里是作物田，花卉请到花田界面',
+      }
+    }
+    return { ok: true }
+  }
+
+  return {
+    project: initialProject(),
+    sceneId: 'crop',
+    tool: 'brush',
+    paintCrop: 'tomato',
+    markQ: 'big',
+    selection: null,
+    dropPreview: null,
+    marquee: null,
+    selectedZoneId: null,
+    zoom: 1,
+    pan: { x: 0, y: 0 },
+    toast: null,
+    undoStack: [],
+    redoStack: [],
+    crops,
+    plans: readPlans(),
+
+    current: () => get().project.scenes[get().sceneId],
+    palette: () => paletteOf(get().crops, get().sceneId === 'flower' ? 'flower' : 'crop'),
+    budgetUsed: () => plantedCount(get().project.scenes.crop),
+    canUndo: () => get().undoStack.length > 0,
+    canRedo: () => get().redoStack.length > 0,
+
+    setScene: (id) => {
+      /* 切换场景不销毁数据，只换渲染对象；选区属于画布坐标，但内容不同，一并清掉 */
+      set({ sceneId: id, selection: null, marquee: null, dropPreview: null, selectedZoneId: null })
+      /* 切到花田时画笔必须换成花卉，否则下一次点击会被场景隔离拦下来 */
+      const list = paletteOf(get().crops, id === 'flower' ? 'flower' : 'crop')
+      const first = list[0]
+      if (first && get().crops.byId.get(get().paintCrop)?.category !== (id === 'flower' ? 'flower' : 'crop')) {
+        set({ paintCrop: first.id })
+      }
+    },
+    setTool: (t) => set({ tool: t, selection: t === 'select' ? get().selection : null, marquee: null }),
+    setPaintCrop: (id) => set({ paintCrop: id, tool: 'brush' }),
+    setMarkQ: (q) => set({ markQ: q }),
+    setSelection: (r) => set({ selection: r }),
+    setMarquee: (r) => set({ marquee: r }),
+    setDropPreview: (r) => set({ dropPreview: r }),
+    setSelectedZone: (id) => set({ selectedZoneId: id }),
+    setZoom: (z) => set({ zoom: Math.min(2, Math.max(0.5, z)) }),
+    setPan: (p) => set({ pan: { x: p.x, y: p.y } }),
+    showToast: (text, kind = 'info') => set({ toast: { id: ++toastSeq, text, kind } }),
+    dismissToast: () => set({ toast: null }),
+
+    plantAt: (x, y) => {
+      const state = get()
+      const s = state.project.scenes[state.sceneId]
+      const i = y * s.cols + x
+      if (i < 0 || i >= s.cells.length) return false
+
+      const g = guardCrop(state.paintCrop, state.sceneId)
+      if (!g.ok) {
+        if (g.why) state.showToast(g.why, 'warn')
+        return false
+      }
+
+      const cell = s.cells[i]
+      /* 同品种且没有标记 → 什么都不做。有标记时再点一次等于「重种并清标」，这是原型定的口径 */
+      if (cell?.kind === 'planted' && cell.crop === state.paintCrop && cell.quality === 'normal') return false
+
+      const next: Cell = { kind: 'planted', crop: state.paintCrop, quality: 'normal', matured: true }
+      return commit('paint', (draft) => {
+        draft.scenes[state.sceneId].cells[i] = next
+      })
+    },
+
+    eraseAt: (x, y) => {
+      const state = get()
+      const s = state.project.scenes[state.sceneId]
+      const i = y * s.cols + x
+      const cell = s.cells[i]
+      if (!cell || cell.kind === 'empty') return false
+
+      return commit('erase', (draft) => {
+        const sc = draft.scenes[state.sceneId]
+        sc.cells[i] = { kind: 'empty' }
+        /* 铲空之后，完全落空的虚线框跟着消失（原型 pruneEmptyZones 的口径）。
+           放在同一次 commit 里而不是追加第二次 commit —— 否则「铲掉最后一株」
+           会变成两步撤销，玩家按一次 Ctrl+Z 只看到框回来了、作物没回来。 */
+        sc.zones = sc.zones.filter((z) => !isZoneEmpty(sc, z))
+      })
+    },
+
+    markAt: (x, y) => {
+      const state = get()
+      const s = state.project.scenes[state.sceneId]
+      const i = y * s.cols + x
+      const cell = s.cells[i]
+
+      if (!cell || cell.kind !== 'planted') {
+        state.showToast('这格还没种作物，先种一株再打标', 'warn')
+        return false
+      }
+      if (state.sceneId === 'flower') {
+        state.showToast('花卉只走杂交判定，不分丰硕与奇异', 'warn')
+        return false
+      }
+
+      /* 点已经是这个档位的格子 = 取消，省得再切一次「普通」档 */
+      const target: Quality = cell.quality === state.markQ ? 'normal' : state.markQ
+      if (cell.quality === target) return false
+
+      return commit('mark', (draft) => {
+        const c = draft.scenes[state.sceneId].cells[i]
+        if (c && c.kind === 'planted') c.quality = target
+      })
+    },
+
+    markSelection: (q) => {
+      const state = get()
+      const r = state.selection
+      if (!r) return
+      if (state.sceneId === 'flower') {
+        state.showToast('花田不刷丰硕/奇异', 'warn')
+        return
+      }
+      let n = 0
+      const ok = commit('mark-batch', (draft) => {
+        const s = draft.scenes[state.sceneId]
+        for (let dy = 0; dy < r.rows; dy++) {
+          for (let dx = 0; dx < r.cols; dx++) {
+            const c = s.cells[(r.y + dy) * s.cols + (r.x + dx)]
+            if (c && c.kind === 'planted' && c.quality !== q) {
+              c.quality = q
+              n++
+            }
+          }
+        }
+      })
+      if (ok) state.showToast(`已把 ${n} 株标成${q === 'big' ? '丰硕' : '奇异'}`)
+    },
+
+    /** 只补空，不覆盖已有作物；填完选区保留，方便接着调整 */
+    fillSelection: () => {
+      const state = get()
+      const r = state.selection
+      if (!r) return
+      const s = state.project.scenes[state.sceneId]
+      const info = selectionInfo(s, r)
+      if (info.empty === 0) {
+        state.showToast('选区里没有空格', 'warn')
+        return
+      }
+      const g = guardCrop(state.paintCrop, state.sceneId)
+      if (!g.ok) {
+        if (g.why) state.showToast(g.why, 'warn')
+        return
+      }
+
+      const cropId = state.paintCrop
+      const ok = commit('fill', (draft) => {
+        const sc = draft.scenes[state.sceneId]
+        for (let dy = 0; dy < r.rows; dy++) {
+          for (let dx = 0; dx < r.cols; dx++) {
+            const i = (r.y + dy) * sc.cols + (r.x + dx)
+            const c = sc.cells[i]
+            if (c && c.kind === 'empty') sc.cells[i] = { kind: 'planted', crop: cropId, quality: 'normal', matured: true }
+          }
+        }
+      })
+      if (!ok) return
+
+      const over = plantedCount(get().project.scenes.crop) - get().project.budget
+      const name = get().crops.byId.get(cropId)?.name ?? cropId
+      state.showToast(
+        over > 0 && get().sceneId === 'crop'
+          ? `已填充 ${info.empty} 格 · ${name}，耕地超出上限 ${over} 格`
+          : `已填充 ${info.empty} 格 · ${name}`,
+      )
+    },
+
+    deleteSelection: () => {
+      const state = get()
+      const r = state.selection
+      if (!r) return
+      const s = state.project.scenes[state.sceneId]
+      const info = selectionInfo(s, r)
+      if (info.filled === 0) {
+        state.showToast('选区里没有可删的内容', 'warn')
+        return
+      }
+
+      const ok = commit('delete', (draft) => {
+        const sc = draft.scenes[state.sceneId]
+        for (let dy = 0; dy < r.rows; dy++) {
+          for (let dx = 0; dx < r.cols; dx++) {
+            sc.cells[(r.y + dy) * sc.cols + (r.x + dx)] = { kind: 'empty' }
+          }
+        }
+      })
+      if (ok) state.showToast(`已删除 ${info.filled} 格 · ${info.plants} 株`)
+    },
+
+    moveSelection: (to) => {
+      const state = get()
+      const from = state.selection
+      if (!from) return
+      const s = state.project.scenes[state.sceneId]
+      const target: Rect = { x: to.x, y: to.y, cols: from.cols, rows: from.rows }
+
+      /* 贴边：越界部分夹回来，而不是拒绝整次搬移（原型口径） */
+      const x = Math.min(Math.max(0, target.x), Math.max(0, s.cols - target.cols))
+      const y = Math.min(Math.max(0, target.y), Math.max(0, s.rows - target.rows))
+      const dest: Rect = { ...target, x, y }
+
+      if (dest.x === from.x && dest.y === from.y) return
+      const chk = checkDrop(s, from, dest)
+      if (!chk.ok) {
+        state.showToast(`目标有 ${chk.blocked} 格作物，放不下`, 'warn')
+        return
+      }
+
+      const info = selectionInfo(s, from)
+      const nextCells = moveRect(s, from, dest)
+      const { kept, moved } = zonesAfterMove(s.zones, from, dest)
+
+      commit('move', (draft) => {
+        const sc = draft.scenes[state.sceneId]
+        sc.cells = nextCells
+        sc.zones = [...kept, ...moved]
+      })
+
+      set({ selection: { ...dest }, dropPreview: null, selectedZoneId: null })
+      state.showToast(`已移动 ${info.total} 格 · ${info.plants} 株`)
+    },
+
+    resize: (cols, rows) => {
+      const state = get()
+      const crop = resizeScene(state.project.scenes.crop, cols, rows)
+      const flower = resizeScene(state.project.scenes.flower, cols, rows)
+      if (!crop.changed && !flower.changed) return
+
+      const notice = reshapeNotice(crop)
+      set({
+        project: { ...state.project, scenes: { crop: crop.scene, flower: flower.scene } },
+        selection: null,
+        marquee: null,
+        dropPreview: null,
+        selectedZoneId: null,
+      })
+      if (notice) state.showToast(notice, 'warn')
+    },
+
+    addZone: (r) => {
+      const state = get()
+      const s = state.project.scenes[state.sceneId]
+      const x = Math.min(Math.max(0, r.x), s.cols - 1)
+      const y = Math.min(Math.max(0, r.y), s.rows - 1)
+      const cols = Math.min(r.cols, s.cols - x)
+      const rows = Math.min(r.rows, s.rows - y)
+      const existing = s.zones.length
+      const id = `zone-${Date.now().toString(36)}-${existing}`
+
+      const ok = commit('zone-add', (draft) => {
+        draft.scenes[state.sceneId].zones.push({
+          id,
+          label: `规划区 ${existing + 1}`,
+          x,
+          y,
+          cols,
+          rows,
+        })
+      })
+      if (ok) set({ selectedZoneId: id })
+    },
+
+    renameZone: (id, label) => {
+      const state = get()
+      const trimmed = label.trim()
+      if (!trimmed) return
+      commit('zone-rename', (draft) => {
+        const z = draft.scenes[state.sceneId].zones.find((x) => x.id === id)
+        if (z) z.label = trimmed
+      })
+    },
+
+    removeZone: (id) => {
+      const state = get()
+      const ok = commit('zone-remove', (draft) => {
+        const sc = draft.scenes[state.sceneId]
+        sc.zones = sc.zones.filter((z) => z.id !== id)
+      })
+      if (ok) set({ selectedZoneId: null })
+    },
+
+    setBudget: (n) => {
+      const v = Math.min(200, Math.max(1, Math.floor(n)))
+      commit('budget', (draft) => {
+        draft.budget = v
+      })
+    },
+
+    savePlan: (name) => {
+      const state = get()
+      const trimmed = name.trim()
+      if (!trimmed) {
+        state.showToast('给方案起个名字再存', 'warn')
+        return false
+      }
+      if (state.plans.length >= PLAN_LIMIT) {
+        state.showToast(`方案库最多 ${PLAN_LIMIT} 套，先删一套再存`, 'warn')
+        return false
+      }
+      const plan: SavedPlan = {
+        id: `plan-${Date.now().toString(36)}`,
+        name: trimmed,
+        ts: Date.now(),
+        cols: state.project.scenes.crop.cols,
+        rows: state.project.scenes.crop.rows,
+        /* 必须深拷贝：存完再种一株，方案里也多了——这个坑原型踩过一次 */
+        scenes: {
+          crop: cloneScene(state.project.scenes.crop),
+          flower: cloneScene(state.project.scenes.flower),
+        },
+      }
+      const next = [plan, ...state.plans]
+      try {
+        writePlans(next)
+      } catch (e) {
+        state.showToast((e as Error).message, 'error')
+        return false
+      }
+      set({ plans: next })
+      state.showToast(`已存为「${trimmed}」`)
+      return true
+    },
+
+    loadPlan: (id) => {
+      const state = get()
+      const plan = state.plans.find((p) => p.id === id)
+      if (!plan) return
+
+      /* 画布尺寸可能与保存时不同：按当前尺寸裁剪，越界部分丢弃并提示。
+         不恢复方案里的行列数 —— 行列由窗口决定，方案改不了窗口。 */
+      const { cols, rows } = state.project.scenes.crop
+      const cropFit = resizeScene(plan.scenes.crop, cols, rows)
+      const flowerFit = resizeScene(plan.scenes.flower, cols, rows)
+
+      /* 走 commit 而不是 set：载入方案必须能 Ctrl+Z 退回去（M3-12 验收） */
+      commit('load-plan', (draft) => {
+        draft.scenes.crop = cropFit.scene
+        draft.scenes.flower = flowerFit.scene
+      })
+      set({ selection: null, marquee: null, dropPreview: null, selectedZoneId: null })
+
+      const notice = reshapeNotice(cropFit)
+      state.showToast(notice ? `已载入「${plan.name}」· ${notice}` : `已载入「${plan.name}」`, notice ? 'warn' : 'info')
+    },
+
+    deletePlan: (id) => {
+      const state = get()
+      const plan = state.plans.find((p) => p.id === id)
+      if (!plan) return
+      const next = state.plans.filter((p) => p.id !== id)
+      try {
+        writePlans(next)
+      } catch (e) {
+        state.showToast((e as Error).message, 'error')
+        return
+      }
+      set({ plans: next })
+      state.showToast(`已删除「${plan.name}」`)
+    },
+
+    undo: () => {
+      const state = get()
+      const stack = [...state.undoStack]
+      const entry = stack.pop()
+      if (!entry) {
+        state.showToast('没有可撤销的操作', 'warn')
+        return
+      }
+      let p = state.project
+      for (let i = entry.chain.length - 1; i >= 0; i--) {
+        p = applyPatches(p, entry.chain[i]!.inverse)
+      }
+      set({
+        project: p,
+        undoStack: stack,
+        redoStack: [...state.redoStack, entry],
+        selection: null,
+        marquee: null,
+        dropPreview: null,
+      })
+      set({ toast: { id: ++toastSeq, text: `已撤销 · 还剩 ${stack.length} 步`, kind: 'info' } })
+    },
+
+    redo: () => {
+      const state = get()
+      const stack = [...state.redoStack]
+      const entry = stack.pop()
+      if (!entry) {
+        state.showToast('没有可重做的操作', 'warn')
+        return
+      }
+      let p = state.project
+      for (const step of entry.chain) p = applyPatches(p, step.patches)
+      set({
+        project: p,
+        redoStack: stack,
+        undoStack: [...state.undoStack, entry],
+        selection: null,
+      })
+      set({ toast: { id: ++toastSeq, text: `已重做 · 还剩 ${stack.length} 步`, kind: 'info' } })
+    },
+  }
+})
+
+/** 供组件用：把两点变成矩形（拖框选、拖标记都走它） */
+export { rectOf }
