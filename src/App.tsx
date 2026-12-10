@@ -171,7 +171,7 @@ export default function App() {
         ? '橡皮：点格清除，按住可连续擦'
         : tool === 'select'
           ? '选择：拖出矩形框选 · 框内按住可整块搬移'
-          : '标记：拖出虚线规划框 · 点框可改名或删除'
+          : '标记：拖出虚线规划框 · 仅作标注，不参与判定'
 
   return (
     <div className="flex h-full flex-col bg-bg text-ink">

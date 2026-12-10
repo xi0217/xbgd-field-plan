@@ -718,15 +718,8 @@ export const useCanvas = create<CanvasState>()((set, get) => {
             }
           }
         }
-        sc.zones.push({
-          id: `zone-stamp-${Date.now().toString(36)}-${sc.zones.length}`,
-          label: `${def.label} · ${w}×${h}`,
-          x,
-          y,
-          cols: w,
-          rows: h,
-          fieldType: def.fieldType,
-        })
+        /* 印章只种作物，不再生成规划框：画布上的虚线框只留给自动布局 / 手动标记，
+           盖章不会在左栏或画布上多出一圈框。 */
       })
       if (!ok) return fail('这次盖章没有改动画布')
       set({ sceneId: 'crop', selection: null, marquee: null, dropPreview: null })

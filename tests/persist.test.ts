@@ -172,6 +172,7 @@ describe('启动恢复', () => {
       { id: 'gen-empty', label: '自动布局 · 果王线', x: 0, y: 0, cols: 3, rows: 3, gen: true },
       { id: 'manual-empty', label: '我的规划', x: 4, y: 0, cols: 2, rows: 2 },
       { id: 'gen-full', label: '自动布局 · 有作物', x: 0, y: 4, cols: 1, rows: 1, gen: true },
+      { id: 'zone-stamp-old', label: '丰硕田 · 3×3', x: 4, y: 3, cols: 3, rows: 3, fieldType: 'abundant' },
     ]
     plantAt(saved.project.scenes.crop, 0, 4, 'tomato')
 

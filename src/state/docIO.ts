@@ -9,6 +9,7 @@
 import { useCanvas } from './canvasStore'
 import { buildSnapshot, isLayoutFile, sanitizeWeights } from './persist'
 import { resizeScene } from '@core/reshape'
+import { dropLegacyStampZones } from '@core/zones'
 import type { RecentEntry } from '../env'
 
 export interface DocResult {
@@ -72,7 +73,10 @@ export async function openDocument(path?: string): Promise<DocResult> {
   useCanvas.setState({
     project: {
       budget: safeBudget(file.project.budget, st.project.budget),
-      scenes: { crop: crop.scene, flower: flower.scene },
+      scenes: {
+        crop: { ...crop.scene, zones: dropLegacyStampZones(crop.scene.zones) },
+        flower: { ...flower.scene, zones: dropLegacyStampZones(flower.scene.zones) },
+      },
       weights: sanitizeWeights(file.project.weights),
     },
     /* 打开不是一次编辑：撤销栈必须清空，否则 Ctrl+Z 会退回打开前的画布 */

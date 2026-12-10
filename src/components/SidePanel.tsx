@@ -17,7 +17,7 @@ const TOOLS: Array<{ id: Tool; label: string; key: string; hint: string }> = [
   { id: 'brush', label: '画笔', key: '1', hint: '点格种植，按住可连续画' },
   { id: 'eraser', label: '橡皮', key: '2', hint: '点格清除，按住可连续擦' },
   { id: 'select', label: '选择', key: '3', hint: '拖出矩形框选，按住框内可整块搬移' },
-  { id: 'mark', label: '标记', key: '4', hint: '拖出虚线规划框，点框可改名或删除' },
+  { id: 'mark', label: '标记', key: '4', hint: '拖出虚线规划框，仅作标注；不参与判定' },
 ]
 
 export function SidePanel() {
@@ -27,15 +27,11 @@ export function SidePanel() {
   const paintCrop = useCanvas((s) => s.paintCrop)
   const markQ = useCanvas((s) => s.markQ)
   const cropsData = useCanvas((s) => s.crops)
-  const selectedZoneId = useCanvas((s) => s.selectedZoneId)
   const selection = useCanvas((s) => s.selection)
 
   const setTool = useCanvas((s) => s.setTool)
   const setPaintCrop = useCanvas((s) => s.setPaintCrop)
   const setMarkQ = useCanvas((s) => s.setMarkQ)
-  const renameZone = useCanvas((s) => s.renameZone)
-  const removeZone = useCanvas((s) => s.removeZone)
-  const setSelectedZone = useCanvas((s) => s.setSelectedZone)
   const stampTemplate = useCanvas((s) => s.stampTemplate)
   const showToast = useCanvas((s) => s.showToast)
 
@@ -66,7 +62,6 @@ export function SidePanel() {
     return { map, plants }
   }, [scene.cells])
 
-  const selectedZone = scene.zones.find((z) => z.id === selectedZoneId) ?? null
   const activeDef = cropsData.byId.get(paintCrop)
 
   /* 印章的陪种不另开一套配置：取当前调色板里除目标外的作物，优先同熟期，最多 8 种。
@@ -224,46 +219,6 @@ export function SidePanel() {
             <div className="mt-1 text-[9.5px] leading-relaxed text-sub-2">
               {STAMPS.map((s) => `${s.label}：${s.hint}`).join(' ')}
             </div>
-          </div>
-        )}
-
-        {/* ---------------- 规划框 ---------------- */}
-        {scene.zones.length > 0 && (
-          <div className="rounded-md border border-line bg-bg/40 p-2">
-            <div className="text-[10.5px] font-medium text-sub">规划框（{scene.zones.length}）· 不参与判定</div>
-            {selectedZone ? (
-              <div className="mt-1.5 space-y-1">
-                <input
-                  className="w-full rounded border border-line bg-panel px-1.5 py-1 text-[11px] outline-none focus:border-green-line"
-                  value={selectedZone.label ?? ''}
-                  onChange={(e) => renameZone(selectedZone.id, e.target.value)}
-                  placeholder="给这块地起个名字"
-                />
-                <div className="flex items-center justify-between text-[9.5px] text-sub-2">
-                  <span>
-                    {selectedZone.cols}×{selectedZone.rows} @ ({selectedZone.x},{selectedZone.y})
-                  </span>
-                  <button className="text-red hover:underline" onClick={() => removeZone(selectedZone.id)}>
-                    删除框
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-1 space-y-0.5">
-                {scene.zones.map((z) => (
-                  <button
-                    key={z.id}
-                    onClick={() => setSelectedZone(z.id)}
-                    className="flex w-full items-center justify-between rounded px-1 py-0.5 text-[10px] text-sub hover:bg-green-soft hover:text-green"
-                  >
-                    <span className="truncate">{z.label}</span>
-                    <span className="text-sub-2">
-                      {z.cols}×{z.rows}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         )}
 

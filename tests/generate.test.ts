@@ -133,7 +133,7 @@ describe('stampTemplate：模板印章', () => {
         .filter((c) => c?.kind === 'planted')
         .every((c) => c?.kind === 'planted' && c.crop === 'tomato'),
     ).toBe(true)
-    expect(st().project.scenes.crop.zones[0]!.fieldType).toBe('abundant')
+    expect(st().project.scenes.crop.zones).toHaveLength(0) // 印章不生成规划框
   })
 
   it('奇异田 3×3：中心目标 + 8 格陪种，陪种循环用满', () => {
@@ -157,8 +157,7 @@ describe('stampTemplate：模板印章', () => {
     })
     expect(rep.ok).toBe(true)
     expect(planted()).toBe(36)
-    expect(st().project.scenes.crop.zones[0]!.cols).toBe(6)
-    expect(st().project.scenes.crop.zones[0]!.rows).toBe(6)
+    expect(st().project.scenes.crop.zones).toHaveLength(0) // 铺进选区也不留规划框
     expect(cellAt(1, 1)?.kind).toBe('empty') // 选区外不动
   })
 

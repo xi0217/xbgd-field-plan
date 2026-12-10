@@ -19,7 +19,7 @@
  * --------------------------------------------------------------------------*/
 
 import { resizeScene } from '@core/reshape'
-import { pruneEmptyZones } from '@core/zones'
+import { dropLegacyStampZones, pruneEmptyZones } from '@core/zones'
 import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/weights'
 import { useCanvas } from './canvasStore'
 import type { Project, Scene } from '@core/types'
@@ -171,9 +171,9 @@ export function startAutosave(): () => void {
  * 恢复
  * --------------------------------------------------------------------------*/
 
-/** 只清自动布局留下的空框；手动画的空框保留（那是玩家的规划意图） */
+/** 只清自动布局留下的空框与旧模板印章框；手动画的空框保留（那是玩家的规划意图） */
 function pruneGeneratedZones(scene: Scene): Scene {
-  const zones = pruneEmptyZones(scene, scene.zones, true)
+  const zones = pruneEmptyZones(scene, dropLegacyStampZones(scene.zones), true)
   return zones.length === scene.zones.length ? scene : { ...scene, zones }
 }
 
