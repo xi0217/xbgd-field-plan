@@ -10,7 +10,7 @@
  * 面板不自己再算一遍指标，避免「预览说 45 株、画布只种了 43 株」。
  * --------------------------------------------------------------------------*/
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useCanvas } from '@state/canvasStore'
 import { clampDraftInt, parseDraftInt } from '@core/numberInput'
 import { paletteOf } from '@core/cropsLoader'
@@ -43,6 +43,8 @@ export function LayoutPanel({ onClose, spec }: Props) {
 
   const palette = useMemo(() => paletteOf(crops, 'crop'), [crops])
   const [result, setResult] = useState<SolverResult | null>(null)
+  /* auto = 已经生成过一次。此后任何配置变化都自动重算，不用再点「生成布局」 */
+  const [auto, setAuto] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [badMsg, setBadMsg] = useState(false)
@@ -64,37 +66,54 @@ export function LayoutPanel({ onClose, spec }: Props) {
     setBadMsg(bad)
   }
 
+  const makeResult = (): SolverResult => {
+    const def = crops.byId.get(target)
+    /* M5-7 代理指标：刷钱按可收茬数、刷经验按生长天数，都取真实数据字段。
+       一日熟作物两项都是 1，此时两种模式确实分不出差别——不硬凑。 */
+    const multiplier =
+      meta.engine === 'abundant'
+        ? layout.goal === 'money'
+          ? Math.max(1, def?.harvests ?? 1)
+          : Math.max(1, def?.matureDays ?? 1)
+        : undefined
+    return solve({
+      n: layout.n,
+      k: Math.max(1, layout.mates.length),
+      kp: layout.kp,
+      goal: layout.goal,
+      cols: spec.cols,
+      rows: spec.rows,
+      targetMultiplier: multiplier,
+    })
+  }
+
+  /* 配置一变就重算：预览、指标和「应用到画布」用的是同一份结果，不会各说各话。
+     打字时连续触发只保留最后一次，避免同步退火卡住输入。 */
+  useEffect(() => {
+    if (!auto) return
+    if (isOdd && layout.mates.length < 1) {
+      setResult(null)
+      setBusy(false)
+      note('至少选 1 种陪种：周围没有异类就不会出奇异', true)
+      return
+    }
+    setBusy(true)
+    note('配置已变，正在实时重算…')
+    const id = window.setTimeout(() => {
+      const r = makeResult()
+      setResult(r)
+      setBusy(false)
+      note(r.W === 0 ? '当前画布排不出这片田：把占用格数调大些，或换更大的画布' : `搜索完成 · ${r.ms.toFixed(0)} ms · ${r.W}×${r.H}`, r.W === 0)
+    }, 30)
+    return () => window.clearTimeout(id)
+  }, [auto, layout, spec.cols, spec.rows, crops, target, isOdd])
+
   const runGen = () => {
     if (isOdd && layout.mates.length < 1) {
       note('至少选 1 种陪种：周围没有异类就不会出奇异', true)
       return
     }
-    setBusy(true)
-    note('正在搜索…')
-    /* 让「计算中」先渲染一帧，再跑同步退火（55 格约 60–105ms） */
-    window.setTimeout(() => {
-      const def = crops.byId.get(target)
-      /* M5-7 代理指标：刷钱按可收茬数、刷经验按生长天数，都取真实数据字段。
-         一日熟作物两项都是 1，此时两种模式确实分不出差别——不硬凑。 */
-      const multiplier =
-        meta.engine === 'abundant'
-          ? layout.goal === 'money'
-            ? Math.max(1, def?.harvests ?? 1)
-            : Math.max(1, def?.matureDays ?? 1)
-          : undefined
-      const r = solve({
-        n: layout.n,
-        k: Math.max(1, layout.mates.length),
-        kp: layout.kp,
-        goal: layout.goal,
-        cols: spec.cols,
-        rows: spec.rows,
-        targetMultiplier: multiplier,
-      })
-      setResult(r)
-      setBusy(false)
-      note(r.W === 0 ? '当前画布排不出这片田：把占用格数调大些，或换更大的画布' : `搜索完成 · ${r.ms.toFixed(0)} ms · ${r.W}×${r.H}`, r.W === 0)
-    }, 30)
+    setAuto(true)
   }
 
   const apply = () => {
@@ -255,6 +274,7 @@ export function LayoutPanel({ onClose, spec }: Props) {
               />
               <p className="mt-1 text-[10px] text-sub-2">
                 {layout.n > budget ? `本次要铺 ${layout.n} 格，已把耕地上限同步为 ${layout.n}` : `自动铺 ${layout.n} 格 · 剩余 ${budget - layout.n} 格留给你手种`}
+                {auto ? ' · 改动后预览实时重算' : ''}
               </p>
             </div>
             <div className="flex-1">
@@ -348,8 +368,17 @@ export function LayoutPanel({ onClose, spec }: Props) {
         {/* 底部操作条 */}
         <div className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2.5">
           <span className={`min-w-0 flex-1 truncate text-[10px] ${badMsg ? 'text-red' : 'text-sub-2'}`}>{msg}</span>
-          {result && (
-            <button className={btn} onClick={() => setResult(null)} disabled={busy}>
+          {auto && (
+            <button
+              className={btn}
+              onClick={() => {
+                setAuto(false)
+                setResult(null)
+                setBusy(false)
+                note('')
+              }}
+              disabled={busy}
+            >
               返回改配置
             </button>
           )}
@@ -363,9 +392,9 @@ export function LayoutPanel({ onClose, spec }: Props) {
           >
             恢复上一版
           </button>
-          {result ? (
-            <button className={btnGreen} onClick={apply} disabled={busy || result.W === 0}>
-              应用到画布
+          {auto ? (
+            <button className={btnGreen} onClick={apply} disabled={busy || !result || result.W === 0}>
+              {busy ? '重算中…' : '应用到画布'}
             </button>
           ) : (
             <button className={btnGreen} onClick={runGen} disabled={busy}>
