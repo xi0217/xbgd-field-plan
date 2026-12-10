@@ -12,6 +12,7 @@
 
 import { useMemo, useState } from 'react'
 import { useCanvas } from '@state/canvasStore'
+import { clampDraftInt, parseDraftInt } from '@core/numberInput'
 import { paletteOf } from '@core/cropsLoader'
 import { ESTIMATE_PREMISE, SCORE_DISCLAIMER } from '@core/weights'
 import { GOAL_BY_ID, GOAL_MODES, kpCapFor, solve, type SolverResult } from '@core/solver'
@@ -45,6 +46,9 @@ export function LayoutPanel({ onClose, spec }: Props) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [badMsg, setBadMsg] = useState(false)
+  /* number 输入框的本地草稿：null 表示跟随 store。
+     输入过程中先写草稿，只有合法整数才提交；失焦再 clamp，避免「1」被立刻改成 9 */
+  const [nDraft, setNDraft] = useState<string | null>(null)
 
   const meta = GOAL_BY_ID[layout.goal]
   const target = layout.target || palette[0]?.id || ''
@@ -225,16 +229,25 @@ export function LayoutPanel({ onClose, spec }: Props) {
                 自动布局占用<em className="ml-1.5 not-italic font-normal text-sub-2">上限 {budget} 格</em>
               </label>
               <input
-                type="number"
-                min={9}
-                max={200}
-                value={layout.n}
+                type="text"
+                inputMode="numeric"
+                value={nDraft ?? String(layout.n)}
                 onChange={(e) => {
-                  const v = Number(e.target.value)
-                  if (!Number.isFinite(v)) return
-                  const n = Math.max(9, Math.min(200, Math.floor(v)))
+                  const raw = e.target.value
+                  setNDraft(raw)
+                  /* 只在完整合法时提交。输到「15」才写 store；「1」这一帧不动，
+                     否则 Math.max(9,1) 会把它改成 9，后面怎么输都错了 */
+                  const parsed = parseDraftInt(raw, 9, 200)
+                  if (parsed !== null) {
+                    setLayout({ n: parsed })
+                    if (parsed > budget) setBudget(parsed) // 原型口径：大于上限时自动抬上限
+                  }
+                }}
+                onBlur={(e) => {
+                  const n = clampDraftInt(e.target.value, layout.n, 9, 200)
                   setLayout({ n })
-                  if (n > budget) setBudget(n) // 原型口径：大于上限时自动抬上限，避免「刚生成就超预算」
+                  if (n > budget) setBudget(n)
+                  setNDraft(null)
                 }}
                 className="w-full rounded border border-line bg-bg px-2 py-1 text-[12px] text-ink outline-none focus:border-green-line"
               />

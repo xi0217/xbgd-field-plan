@@ -16,6 +16,7 @@
 
 import { useMemo, useState } from 'react'
 import { auditScene } from '@core/audit'
+import { clampDraftInt, parseDraftInt } from '@core/numberInput'
 import { kingWindowIndices } from '@core/king'
 import { BUDGET_NEAR_RATIO } from '@core/budget'
 import {
@@ -51,6 +52,8 @@ export function ScorePanel() {
 
   const [calOpen, setCalOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  /* 耕地上限草稿：同 LayoutPanel，避免输到一半被 clamp 改写 */
+  const [limitDraft, setLimitDraft] = useState<string | null>(null)
 
   /* knownCrops 必须是稳定的引用：每次新建 Set 会让 audit 的 useMemo 白算 */
   /* 作物与花卉都算已知：否则在花田界面，每一株都会被报「数据里没有这个品种」 */
@@ -164,11 +167,19 @@ export function ScorePanel() {
             <span className="text-[10.5px] font-medium text-sub">耕地占用</span>
             <span className="flex items-baseline gap-1">
               <input
-                type="number"
-                min={1}
-                max={200}
-                value={budget.limit}
-                onChange={(e) => setBudget(Number(e.target.value))}
+                type="text"
+                inputMode="numeric"
+                value={limitDraft ?? String(budget.limit)}
+                onChange={(e) => {
+                  const raw = e.target.value
+                  setLimitDraft(raw)
+                  const parsed = parseDraftInt(raw, 1, 200)
+                  if (parsed !== null) setBudget(parsed)
+                }}
+                onBlur={(e) => {
+                  setBudget(clampDraftInt(e.target.value, budget.limit, 1, 200))
+                  setLimitDraft(null)
+                }}
                 title="耕地上限（默认 90，按你的实际情况改）"
                 className="w-12 rounded border border-line bg-panel px-1 py-0.5 text-[10px] tabular-nums outline-none focus:border-green-line"
               />
