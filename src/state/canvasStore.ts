@@ -650,7 +650,7 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       const warning = over > 0 ? `已超耕地上限 ${over} 格` : null
       const body =
         result.engine === 'king'
-          ? `已铺 ${result.windows} 个果王窗口（${result.used} 格）· 左上角第 ${x + 1},${y + 1} 格起，四周留了 1 格隔离带`
+          ? `已铺 ${result.candidateWindows} 个果王窗口（${result.used} 格 · 同轮可触发 ${result.windows} 个）· 左上角第 ${x + 1},${y + 1} 格起，四周留了 1 格隔离带`
           : `已铺 ${result.targetCount} 株目标 + ${result.mateCells} 格陪种 · 左上角第 ${x + 1},${y + 1} 格起`
       const message = warning ? `${body} · ${warning}` : body
       state.showToast(message, warning ? 'warn' : 'info')

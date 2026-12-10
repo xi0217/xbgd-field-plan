@@ -133,6 +133,36 @@ describe('M5-5 果王确定性构造', () => {
     expect(b.rows[0]![0]).toBe('normal')
   })
 
+  it('15 格排满 5 列，给 8 个候选窗口（每多 3 格多 2 窗口）', () => {
+    const p = kingPlan(15, 20, 14)
+    expect(p).not.toBeNull()
+    expect(p!.W).toBe(5)
+    expect(p!.used).toBe(15)
+    expect(p!.candidateWindows).toBe(8)
+    expect(p!.windows).toBe(2) // 互不重叠、可同轮触发的仍只有 2 个
+    const r = solve({ n: 15, k: 3, kp: 6, goal: 'king', cols: 20, rows: 14 })
+    expect(r.W).toBe(5)
+    expect(r.targetCount).toBe(15)
+    expect(r.candidateWindows).toBe(8)
+  })
+
+  it('格数 ↔ 候选窗口数按 3 格 2 窗口递增（6/9/12/15/18）', () => {
+    const pairs: Array<[number, number, number]> = [
+      [6, 2, 2],
+      [9, 3, 4],
+      [12, 4, 6],
+      [15, 5, 8],
+      [18, 6, 10],
+    ]
+    for (const [n, cols, wins] of pairs) {
+      const p = kingPlan(n, 20, 14)
+      expect(p, `n=${n}`).not.toBeNull()
+      expect(p!.W, `n=${n} 列数`).toBe(cols)
+      expect(p!.candidateWindows, `n=${n} 候选窗口`).toBe(wins)
+      expect(p!.used, `n=${n} 格数`).toBe(n) // 3 的倍数必须排满，不许丢余格
+    }
+  })
+
   it('7×4 明确排不出三排单元', () => {
     expect(kingPlan(55, 7, 4)).toBeNull()
     const r = solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 7, rows: 4 })

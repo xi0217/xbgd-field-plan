@@ -285,8 +285,8 @@ export function LayoutPanel({ onClose, spec }: Props) {
               <div className="mb-2 grid grid-cols-4 gap-1.5 text-center">
                 {result.engine === 'king' ? (
                   <>
-                    <Metric value={result.windows} label="并行窗口" highlight />
-                    <Metric value={result.windowAt.length} label="候选窗口" />
+                    <Metric value={result.candidateWindows} label="果王窗口" highlight />
+                    <Metric value={result.windows} label="可并行" />
                     <Metric value={result.used} label="占用格" />
                     <Metric value={result.windows * 4} label="一轮清空格" />
                   </>
@@ -302,7 +302,8 @@ export function LayoutPanel({ onClose, spec }: Props) {
               <Preview result={result} target={target} mates={layout.mates} />
               {result.engine === 'king' ? (
                 <p className="mt-2 text-[10px] leading-4 text-sub">
-                  金框 = 丰硕 · 紫框 = 奇异 · 淡色 = 普通（触发源）。{result.bands} 条带 × 3 行，每 2 列 1 个窗口。
+                  金框 = 丰硕 · 紫框 = 奇异 · 淡色 = 普通（触发源）。{result.bands} 条带 × 3 行，
+                  每多 1 列（3 格）多 2 个窗口；其中 {result.windows} 个互不重叠、可同轮触发。
                   这是<b className="text-ink">结构收益</b>不是概率：软件只保证窗口凑齐了同品种丰硕 + 奇异。
                 </p>
               ) : (

@@ -135,8 +135,10 @@ export interface SolverResult {
   stripeTarget: number
   /** 点阵 2×2 稀疏解的目标株数，用于 kp 上限判定 */
   dotTarget: number
-  /** 果王并行窗口数 */
+  /** 果王并行窗口数（互不重叠，一轮最多同时成几个） */
   windows: number
+  /** 果王候选窗口数（全部合格 2×2，含重叠位置） */
+  candidateWindows: number
   windowAt: Array<{ x: number; y: number }>
   bands: number
   /** 果王实际占用格数 */
@@ -488,6 +490,7 @@ function solveAnnealed(cfg: SolverConfig, engine: 'odd' | 'abundant'): SolverRes
     stripeTarget: stripeT,
     dotTarget: dotT,
     windows: 0,
+    candidateWindows: 0,
     windowAt: [],
     bands: 0,
     /* 奇异每格都种（目标或陪种），占用 = n；丰硕若偶有留空，占用只算真正种下的目标株 */
@@ -504,35 +507,63 @@ function solveAnnealed(cfg: SolverConfig, engine: 'odd' | 'abundant'): SolverRes
 export interface KingPlan {
   K: number
   bands: number
+  /** 每带的「双列单元」数。每单元 2 列（上普 / 中丰异交替 / 下普），占 6 格 */
   bandWins: number[]
+  /** 哪一带额外多 1 列（-1 = 无）。n 不是 6 的倍数且余 ≥3 时用满这 3 格 */
+  extraBand: number
   W: number
   perBand: number
   rowsNeed: number
   used: number
+  /** 并行窗口（互不重叠），一轮最多同时成几个 */
   windows: number
+  /** 候选窗口（全部合格 2×2，含重叠），等于 Σ(列数−1)×2 */
+  candidateWindows: number
 }
 
-/** 尺寸反推：窗口尽量均分到各带，最后一条带允许窄一些（否则 55 格只能铺 48 格）。 */
+/**
+ * 尺寸反推：窗口尽量均分到各带。
+ *
+ * 换算口径（与游戏内三排布局一致）：N 列占 3N 格，给 2×(N−1) 个候选窗口。
+ * 原实现把「2 列 6 格」写死成一个单元，15 格只能排 12 格、报 2 个窗口；
+ * 这里在余数 ≥3 时补 1 列，让 15 格排满 5 列、报 8 个候选窗口。
+ * 55 格余 1 格，不补列，黄金样本（2 带 9 窗口 54 格 @ W=10）保持不变。
+ */
 export function kingPlan(n: number, cols: number, rows: number): KingPlan | null {
   const gap = KING_GAP
   const perBandMax = Math.max(1, Math.floor(Math.max(2, cols - 2 * gap) / 2))
   for (let K = Math.floor(n / 6); K >= 1; K--) {
-    const bands = Math.ceil(K / perBandMax)
+    const rem = n - 6 * K
+    const extraCols = rem >= 3 ? 1 : 0
+    const totalCols = 2 * K + extraCols
+    const bands = Math.ceil(totalCols / (2 * perBandMax))
     if (bands * 3 + 2 * gap > rows) continue
     const base = Math.floor(K / bands)
     const extra = K % bands
     const bandWins: number[] = []
+    /* 多出来的 1 列放第一带；放这里不影响黄金样本的首带列数 */
+    const extraBand = extraCols ? 0 : -1
     let used = 0
     let W = 0
+    let candidateWindows = 0
     for (let b = 0; b < bands; b++) {
       const w = base + (b < extra ? 1 : 0)
       bandWins.push(w)
-      used += 6 * w
-      W = Math.max(W, 2 * w)
+      const colsInBand = 2 * w + (b === extraBand ? 1 : 0)
+      used += 3 * colsInBand
+      W = Math.max(W, colsInBand)
+      candidateWindows += (colsInBand - 1) * 2
     }
     if (W + 2 * gap > cols) continue
     if (used > n) continue
-    return { K, bands, bandWins, W, perBand: bandWins[0]!, rowsNeed: bands * 3 + 2 * gap, used, windows: K }
+    return {
+      K, bands, bandWins, extraBand, W,
+      perBand: bandWins[0]!,
+      rowsNeed: bands * 3 + 2 * gap,
+      used,
+      windows: K,
+      candidateWindows,
+    }
   }
   return null
 }
@@ -546,11 +577,12 @@ export interface KingBoard {
 
 /** 普通带 / 丰·奇交替带 / 普通带。带与带紧贴，相邻两格都是普通，凑不出窗口。 */
 export function buildKingBoard(plan: KingPlan): KingBoard {
-  const { bands, bandWins, W } = plan
+  const { bands, bandWins, extraBand, W } = plan
   const H = bands * 3
   const rows: Array<Array<SolverQuality | null>> = []
+  const colsOf = (b: number) => bandWins[b]! * 2 + (b === extraBand ? 1 : 0)
   for (let b = 0; b < bands; b++) {
-    const w = bandWins[b]! * 2
+    const w = colsOf(b)
     const top = new Array<SolverQuality | null>(W).fill(null)
     const mid = new Array<SolverQuality | null>(W).fill(null)
     const bot = new Array<SolverQuality | null>(W).fill(null)
@@ -561,10 +593,11 @@ export function buildKingBoard(plan: KingPlan): KingBoard {
     }
     rows.push(top, mid, bot)
   }
+  /* 并行窗口：中行相邻的一对（偶,奇）才成立，每 2 列一个，互不重叠 */
   const windows: Array<{ x: number; y: number }> = []
   for (let b = 0; b < bands; b++) {
     const y = b * 3 + 1
-    for (let x = 0; x + 1 < bandWins[b]! * 2; x += 2) windows.push({ x, y })
+    for (let x = 0; x + 1 < colsOf(b); x += 2) windows.push({ x, y })
   }
   return { W, H, rows, windows }
 }
@@ -593,6 +626,7 @@ function solveKing(cfg: SolverConfig): SolverResult {
       stripeTarget: 0,
       dotTarget: 0,
       windows: 0,
+      candidateWindows: 0,
       windowAt: [],
       bands: 0,
       used: 0,
@@ -610,8 +644,6 @@ function solveKing(cfg: SolverConfig): SolverResult {
       if (q) planted++
     }
   }
-  /* 候选窗口：变异带上、下两侧都算（原型 renderKingResult 的口径） */
-  const candidate = plan.bandWins.reduce((s, w) => s + (2 * w - 1) * 2, 0)
   return {
     engine: 'king',
     goal,
@@ -628,10 +660,11 @@ function solveKing(cfg: SolverConfig): SolverResult {
     stripeTarget: 0,
     dotTarget: 0,
     windows: board.windows.length,
+    candidateWindows: plan.candidateWindows,
     windowAt: board.windows,
     bands: plan.bands,
     used: plan.used,
-    score: board.windows.length * 1000 + candidate,
+    score: board.windows.length * 1000 + plan.candidateWindows,
     ms: now() - t0,
   }
 }
