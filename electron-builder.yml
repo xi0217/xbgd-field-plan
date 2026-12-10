@@ -11,13 +11,24 @@ directories:
 files:
   - out/**
   - package.json
+  # 渲染层已由 Vite 打成单个 bundle，main/preload 只 require electron 与 node:* 内置模块，
+  # 运行时不加载任何 npm 包。electron-builder 默认会把 package.json 的 dependencies
+  # 整包收进 asar（含源码、.map、development 版 js），这里显式排除，避免死重量。
+  - '!node_modules/**'
+  - '!**/*.map'
+  - '!**/*.d.ts'
 
-# 数据与图标外置，不进 asar：改数据不用重新打包
+# 数据与图标外置，不进 asar：改数据不用重新打包。
+# 只收必要的两类文件，占位文件 / 临时文件一律不进包。
 extraResources:
   - from: data
     to: data
+    filter:
+      - crops.json
   - from: assets
     to: assets
+    filter:
+      - 'crops/*.png'
 
 asar: true
 compression: normal

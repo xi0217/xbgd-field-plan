@@ -3,6 +3,10 @@ node_modules/
 dist/
 out/
 release/
+# 打包时若因目录占用改用临时输出目录（如 -c.directories.output=release-cn），
+# 中间产物同样不入库
+release-cn/
+release*.tmp/
 # build/ 里放的是 electron-builder 的应用图标（icon.ico / icon.png），属项目资产要入库，
 # 整目录忽略会导致换机打包没图标。打包产物在 release/，已被上面那行挡住。
 *.tsbuildinfo

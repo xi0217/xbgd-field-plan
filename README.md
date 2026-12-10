@@ -65,6 +65,23 @@ docs/           技术方案、任务清单、规则文档、黄金样本
 
 只发 portable + zip，不做 NSIS。exe **未签名**，首次运行 Windows 会拦：点「更多信息 → 仍要运行」。README 与下载页都要写这句，别等人来问。
 
+### 打包内容（只带必要文件）
+
+`electron-builder.yml` 用**白名单**收文件，asar 内只有 `out/**`（main / preload / 已打包的 renderer bundle）与 `package.json`，共 10 个文件：
+
+- **不收 `node_modules`**：渲染层已由 Vite 打成单个 bundle，主进程与 preload 只 `require('electron')` 和 `node:*`，运行时不加载任何 npm 包。electron-builder 默认会把 `dependencies` 整包塞进 asar（含 `.ts` 源码、`.map`、development 版 js），已用 `!node_modules/**` 显式排除。
+- **外置资源只收两类**：`data/crops.json` 与 `assets/crops/*.png`，经 `extraResources` 放到 `resources/` 不进 asar，改数据不用重新打包；`.gitkeep` 等占位文件不进包。
+
+### 国内镜像
+
+仓库根目录的 `.npmrc` 把 npm registry、Electron 与 electron-builder 二进制（含 `winCodeSign`、`nsis`）指向 npmmirror（阿里云）CDN。打包时默认从 GitHub 下载这些资源，国内网络容易长时间挂起；切回官方源只需删除 `.npmrc`。
+
+若旧产物目录被系统句柄占用导致打包报删除失败，可指定一个全新的输出目录：
+
+```bash
+npx electron-builder -c.directories.output=release-cn
+```
+
 ## 文档
 
 - `docs/技术方案与任务规划.md` —— 方案与技术决策（含决策记录、风险表）
