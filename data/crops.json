@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "2026-12-10.1",
+  "crops": [
+    {
+      "id": "wheat",
+      "name": "小麦",
+      "category": "crop",
+      "matureDays": 1,
+      "harvests": 1,
+      "nativeSystem": null,
+      "icon": "wheat.png",
+      "flags": {
+        "noFertilize": true,
+        "noWither": true,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "rice",
+      "name": "水稻",
+      "category": "crop",
+      "matureDays": 1,
+      "harvests": 1,
+      "nativeSystem": "hexia",
+      "icon": "rice.png",
+      "flags": {
+        "noFertilize": true,
+        "noWither": true,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "chili",
+      "name": "辣椒",
+      "category": "crop",
+      "matureDays": 1,
+      "harvests": 1,
+      "nativeSystem": "tafa",
+      "icon": "chili.png",
+      "flags": {
+        "noFertilize": true,
+        "noWither": true,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "tomato",
+      "name": "番茄",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "tomato.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "cabbage",
+      "name": "卷心菜",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "cabbage.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "corn",
+      "name": "玉米",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": "tafa",
+      "icon": "corn.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "potato",
+      "name": "土豆",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "potato.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "eggplant",
+      "name": "茄子",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "eggplant.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "carrot",
+      "name": "胡萝卜",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "carrot.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "cucumber",
+      "name": "黄瓜",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "cucumber.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "melon",
+      "name": "甜瓜",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": "hexia",
+      "icon": "melon.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "pineapple",
+      "name": "菠萝",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "pineapple.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    },
+    {
+      "id": "test_melon",
+      "name": "测试瓜",
+      "category": "crop",
+      "matureDays": 2,
+      "harvests": 3,
+      "nativeSystem": null,
+      "icon": "test_melon.png",
+      "flags": {
+        "noFertilize": false,
+        "noWither": false,
+        "noKing": false,
+        "noHybrid": true,
+        "requiresSpace": 0,
+        "noWitherBush": false
+      },
+      "tags": []
+    }
+  ],
+  "removed": []
+}
