@@ -91,6 +91,16 @@ export const GOAL_BY_ID: Record<GoalMode, GoalMeta> = Object.fromEntries(
   GOAL_MODES.map((g) => [g.id, g]),
 ) as Record<GoalMode, GoalMeta>
 
+/**
+ * 目标模式对应的最小占用格数。求解器、store、输入框都读这里，别各自写死。
+ *
+ * 果王 6 格 = 三排田最小单元（2 列 × 3 行），已经能出 2 个候选窗口；
+ * 奇异 / 丰硕走退火，少于 9 格密植与陪种都铺不开，保持 9。
+ */
+export function minCellsForGoal(goal: GoalMode): number {
+  return GOAL_BY_ID[goal]!.engine === 'king' ? 6 : 9
+}
+
 export interface SolverConfig {
   /** 本次自动布局占用的耕地格数 */
   n: number
@@ -605,7 +615,7 @@ export function buildKingBoard(plan: KingPlan): KingBoard {
 function solveKing(cfg: SolverConfig): SolverResult {
   const t0 = now()
   const goal: GoalMode = 'king'
-  const n = Math.max(12, Math.min(200, Math.floor(cfg.n)))
+  const n = Math.max(minCellsForGoal(goal), Math.min(200, Math.floor(cfg.n)))
   const cols = cfg.cols ?? 20
   const rows = cfg.rows ?? 14
   const plan = kingPlan(n, cols, rows)

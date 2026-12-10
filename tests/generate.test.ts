@@ -214,4 +214,11 @@ describe('setLayout：配置约束', () => {
     expect(l.n).toBe(200)
     expect(l.kp).toBe(0)
   })
+
+  it('果王模式允许 6 格；其他模式仍抬到 9', () => {
+    st().setLayout({ n: 6, goal: 'king' as const })
+    expect(st().layout.n).toBe(6)
+    st().setLayout({ n: 6, goal: 'catalog' as const })
+    expect(st().layout.n).toBe(9)
+  })
 })

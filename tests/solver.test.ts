@@ -14,6 +14,7 @@ import {
   buildNeighbours,
   kingPlan,
   kpCapFor,
+  minCellsForGoal,
   mulberry32,
   pickSize,
   solve,
@@ -144,6 +145,23 @@ describe('M5-5 果王确定性构造', () => {
     expect(r.W).toBe(5)
     expect(r.targetCount).toBe(15)
     expect(r.candidateWindows).toBe(8)
+  })
+
+  it('果王最小 6 格：solve 不再抬到 12，排 2 列 3 行给 2 个候选窗口', () => {
+    const r = solve({ n: 6, k: 3, kp: 6, goal: 'king', cols: 20, rows: 14 })
+    expect(r.W).toBe(2)
+    expect(r.H).toBe(3)
+    expect(r.used).toBe(6)
+    expect(r.targetCount).toBe(6)
+    expect(r.candidateWindows).toBe(2)
+    expect(r.windows).toBe(1) // 互不重叠、可同轮触发的只有 1 个
+  })
+
+  it('minCellsForGoal：果王 6、其余模式 9', () => {
+    expect(minCellsForGoal('king')).toBe(6)
+    expect(minCellsForGoal('catalog')).toBe(9)
+    expect(minCellsForGoal('money')).toBe(9)
+    expect(minCellsForGoal('xp')).toBe(9)
   })
 
   it('格数 ↔ 候选窗口数按 3 格 2 窗口递增（6/9/12/15/18）', () => {

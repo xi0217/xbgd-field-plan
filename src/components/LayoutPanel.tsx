@@ -15,7 +15,7 @@ import { useCanvas } from '@state/canvasStore'
 import { clampDraftInt, parseDraftInt } from '@core/numberInput'
 import { paletteOf } from '@core/cropsLoader'
 import { ESTIMATE_PREMISE, SCORE_DISCLAIMER } from '@core/weights'
-import { GOAL_BY_ID, GOAL_MODES, kpCapFor, solve, type SolverResult } from '@core/solver'
+import { GOAL_BY_ID, GOAL_MODES, minCellsForGoal, kpCapFor, solve, type SolverResult } from '@core/solver'
 import { STAMPS, resolveRole } from '@core/templates'
 import { cropTint } from './CanvasLayers'
 
@@ -236,15 +236,17 @@ export function LayoutPanel({ onClose, spec }: Props) {
                   const raw = e.target.value
                   setNDraft(raw)
                   /* 只在完整合法时提交。输到「15」才写 store；「1」这一帧不动，
-                     否则 Math.max(9,1) 会把它改成 9，后面怎么输都错了 */
-                  const parsed = parseDraftInt(raw, 9, 200)
+                     否则 minCellsForGoal(goal)=9 时 Math.max(9,1) 会把它改成 9，后面怎么输都错了。
+                     果王模式下限是 6（三排田 2 列 × 3 行）。 */
+                  const min = minCellsForGoal(layout.goal)
+                  const parsed = parseDraftInt(raw, min, 200)
                   if (parsed !== null) {
                     setLayout({ n: parsed })
                     if (parsed > budget) setBudget(parsed) // 原型口径：大于上限时自动抬上限
                   }
                 }}
                 onBlur={(e) => {
-                  const n = clampDraftInt(e.target.value, layout.n, 9, 200)
+                  const n = clampDraftInt(e.target.value, layout.n, minCellsForGoal(layout.goal), 200)
                   setLayout({ n })
                   if (n > budget) setBudget(n)
                   setNDraft(null)

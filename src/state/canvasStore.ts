@@ -27,7 +27,7 @@ import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/wei
 import { findVariants } from '@core/variant'
 import { findFreeRect, placeTemplate, type PlacementScene } from '@core/placement'
 import { pruneEmptyZones } from '@core/zones'
-import { GOAL_MODES, type GoalMode, type SolverResult } from '@core/solver'
+import { GOAL_MODES, minCellsForGoal, type GoalMode, type SolverResult } from '@core/solver'
 import { STAMPS, tileStamp, resolveRole, type StampId } from '@core/templates'
 import type { Cell, CropId, CropDataFile, Project, Quality, Scene, SceneId } from '@core/types'
 
@@ -585,7 +585,7 @@ export const useCanvas = create<CanvasState>()((set, get) => {
         layout: {
           target: merged.target,
           mates,
-          n: Math.max(9, Math.min(200, Math.floor(merged.n))),
+          n: Math.max(minCellsForGoal(goal), Math.min(200, Math.floor(merged.n))),
           kp: Math.max(0, Math.min(60, Math.round(merged.kp))),
           goal,
         },
