@@ -77,14 +77,16 @@ export function SidePanel() {
 
   const activeDef = cropsData.byId.get(paintCrop)
 
-  /* 印章有自己一套选择，跟画笔、自动布局配置都分开：
-     默认拿画笔品种当目标、同熟期作物当陪种，之后完全由玩家点选。 */
+  /* 两种印章走两条路：
+     · 丰硕田：点一下直接盖，9 格全用当前画笔品种，不弹窗
+     · 奇异田：先弹窗让玩家选目标与陪种，在弹窗里点确认才盖章 */
   const [stampTarget, setStampTarget] = useState(paintCrop)
   const [stampMates, setStampMates] = useState<string[]>(() => suggestedMates(palette, paintCrop))
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerInto, setPickerInto] = useState(false)
   const stampTargetDef = cropsData.byId.get(stampTarget)
 
-  /* 弹窗用 Esc 也能关，和点 × / 遮罩 / 「完成」等价 */
+  /* 弹窗用 Esc 也能关，和点 × / 遮罩 / 「取消」等价 —— 关闭不盖章 */
   useEffect(() => {
     if (!pickerOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -105,10 +107,25 @@ export function SidePanel() {
     })
   }
 
-  const stamp = (id: 'abundant' | 'odd', into: boolean) => {
-    const rep = stampTemplate(id, stampTarget, stampMates, into && selection ? selection : null)
+  const failToast = (message: string, ok: boolean) => {
     /* 成功提示由 store 统一发；失败没有 toast，这里补一条，免得点了没反应 */
-    if (!rep.ok) showToast(rep.message, 'warn')
+    if (!ok) showToast(message, 'warn')
+  }
+
+  const stampAbundant = () => {
+    const rep = stampTemplate('abundant', paintCrop, [], null)
+    failToast(rep.message, rep.ok)
+  }
+
+  const openOddPicker = (into: boolean) => {
+    setPickerInto(into)
+    setPickerOpen(true)
+  }
+
+  const runOddStamp = (into: boolean) => {
+    setPickerOpen(false)
+    const rep = stampTemplate('odd', stampTarget, stampMates, into && selection ? selection : null)
+    failToast(rep.message, rep.ok)
   }
 
   return (
@@ -223,41 +240,38 @@ export function SidePanel() {
               <div className="text-[9.5px] text-sub-2">盖在空地，不覆盖作物</div>
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-1">
-              {STAMPS.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => stamp(s.id, false)}
-                  title={s.hint}
-                  className="rounded border border-line py-1 text-[10.5px] text-sub transition hover:border-line-2 hover:text-ink"
-                >
-                  盖上{s.label} 3×3
-                </button>
-              ))}
+              <button
+                onClick={stampAbundant}
+                title={`${STAMPS[0]?.hint ?? ''} 全用当前画笔品种：${activeDef?.name ?? paintCrop}`}
+                className="rounded border border-line py-1 text-[10.5px] text-sub transition hover:border-line-2 hover:text-ink"
+              >
+                盖上丰硕田 3×3
+              </button>
+              <button
+                onClick={() => openOddPicker(false)}
+                title={`${STAMPS[1]?.hint ?? ''} 点开后先选目标与陪种`}
+                className="rounded border border-purple bg-purple-soft py-1 text-[10.5px] text-purple transition hover:brightness-95"
+              >
+                盖上奇异田 3×3
+              </button>
             </div>
             {selection && (
               <button
-                onClick={() => stamp('odd', true)}
+                onClick={() => openOddPicker(true)}
                 title={`把奇异田平铺进选区 ${selection.cols}×${selection.rows}`}
                 className="mt-1 w-full rounded border border-green-line bg-green-soft py-1 text-[10.5px] text-green transition hover:brightness-95"
               >
                 铺进选区 {selection.cols}×{selection.rows}
               </button>
             )}
-            <div className="mt-1.5 flex items-center justify-between gap-1">
-              <span className="min-w-0 truncate text-[10px] text-sub-2">
-                目标：<b className="text-ink">{stampTargetDef?.name ?? stampTarget}</b> · 陪种 {stampMates.length} 种
-              </span>
-              <button
-                onClick={() => setPickerOpen(true)}
-                className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[9.5px] text-sub hover:border-line-2 hover:text-ink"
-              >
-                选作物
-              </button>
+            <div className="mt-1.5 space-y-0.5 text-[9.5px] leading-relaxed text-sub-2">
+              <div>
+                丰硕田：跟随画笔 <b className="text-ink">{activeDef?.name ?? paintCrop}</b>，9 格同种
+              </div>
+              <div>
+                奇异田：目标 <b className="text-ink">{stampTargetDef?.name ?? stampTarget}</b> · 陪种 {stampMates.length} 种（点按钮可改）
+              </div>
             </div>
-            <div className="mt-0.5 text-[9.5px] leading-relaxed text-sub-2">
-              奇异田外圈按所选陪种循环；丰硕田全用目标。
-            </div>
-
             <div className="mt-1 text-[9.5px] leading-relaxed text-sub-2">
               {STAMPS.map((s) => `${s.label}：${s.hint}`).join(' ')}
             </div>
@@ -293,7 +307,7 @@ export function SidePanel() {
       </div>
     </aside>
 
-    {/* 印章作物选择：独立弹窗，不占左栏高度。点 × / 遮罩 / 完成 / Esc 都能关 */}
+    {/* 奇异田专用弹窗：只有点盖章按钮才落地，× / 遮罩 / 取消 / Esc 都只是关掉 */}
     {pickerOpen && (
       <div
         className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
@@ -303,8 +317,8 @@ export function SidePanel() {
       >
         <div className="flex max-h-[88vh] w-[480px] flex-col overflow-hidden rounded-xl border border-line-2 bg-panel shadow-2xl">
           <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2.5">
-            <b className="text-[13px] text-ink">印章作物选择</b>
-            <span className="text-[10px] text-sub-2">独立于画笔与自动布局</span>
+            <b className="text-[13px] text-ink">奇异田作物选择</b>
+            <span className="text-[10px] text-sub-2">选好后点下方按钮盖章</span>
             <button
               className="ml-auto rounded px-2 py-0.5 text-[13px] text-sub hover:bg-line/40"
               onClick={() => setPickerOpen(false)}
@@ -316,7 +330,7 @@ export function SidePanel() {
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
             <div className="mb-1.5 text-[11px] font-medium text-ink">
-              目标作物<em className="ml-1.5 not-italic font-normal text-sub-2">单选 · 丰硕田全用目标，奇异田占中心</em>
+              目标作物<em className="ml-1.5 not-italic font-normal text-sub-2">单选 · 占中心 1 格</em>
             </div>
             <div className="grid grid-cols-4 gap-1.5">
               {palette.map((c) => {
@@ -383,16 +397,40 @@ export function SidePanel() {
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t border-line px-4 py-2.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
             <span className="text-[10px] text-sub-2">
               目标：<b className="text-ink">{stampTargetDef?.name ?? stampTarget}</b> · 陪种 {stampMates.length} 种
             </span>
-            <button
-              onClick={() => setPickerOpen(false)}
-              className="rounded border border-green-line bg-green-soft px-3 py-1 text-[11px] font-medium text-green transition hover:brightness-95"
-            >
-              完成
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                onClick={() => setPickerOpen(false)}
+                className="rounded border border-line px-2 py-1 text-[10.5px] text-sub hover:border-line-2 hover:text-ink"
+              >
+                取消
+              </button>
+              {selection && (
+                <button
+                  onClick={() => runOddStamp(true)}
+                  className={`rounded border px-2 py-1 text-[10.5px] transition ${
+                    pickerInto
+                      ? 'border-green-line bg-green-soft font-medium text-green hover:brightness-95'
+                      : 'border-line text-sub hover:border-line-2 hover:text-ink'
+                  }`}
+                >
+                  铺进选区 {selection.cols}×{selection.rows}
+                </button>
+              )}
+              <button
+                onClick={() => runOddStamp(false)}
+                className={`rounded border px-3 py-1 text-[11px] transition ${
+                  pickerInto
+                    ? 'border-line text-sub hover:border-line-2 hover:text-ink'
+                    : 'border-green-line bg-green-soft font-medium text-green hover:brightness-95'
+                }`}
+              >
+                盖上奇异田 3×3
+              </button>
+            </div>
           </div>
         </div>
       </div>
