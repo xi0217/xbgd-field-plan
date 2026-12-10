@@ -16,7 +16,7 @@ import { clampDraftInt, parseDraftInt } from '@core/numberInput'
 import { paletteOf } from '@core/cropsLoader'
 import { ESTIMATE_PREMISE, SCORE_DISCLAIMER } from '@core/weights'
 import { GOAL_BY_ID, GOAL_MODES, minCellsForGoal, kpCapFor, solve, type SolverResult } from '@core/solver'
-import { STAMPS, resolveRole } from '@core/templates'
+import { resolveRole } from '@core/templates'
 import { cropTint } from './CanvasLayers'
 
 interface Props {
@@ -36,8 +36,6 @@ export function LayoutPanel({ onClose, spec }: Props) {
   const budget = useCanvas((s) => s.project.budget)
   const setBudget = useCanvas((s) => s.setBudget)
   const applyGenerated = useCanvas((s) => s.applyGenerated)
-  const stampTemplate = useCanvas((s) => s.stampTemplate)
-  const selection = useCanvas((s) => s.selection)
   const undo = useCanvas((s) => s.undo)
   const showToast = useCanvas((s) => s.showToast)
 
@@ -124,12 +122,6 @@ export function LayoutPanel({ onClose, spec }: Props) {
       return
     }
     onClose()
-  }
-
-  const stamp = (id: 'abundant' | 'odd', into: boolean) => {
-    const rep = stampTemplate(id, target, layout.mates, into && selection ? selection : null)
-    note(rep.message, !rep.ok)
-    if (rep.ok) onClose()
   }
 
   return (
@@ -338,31 +330,6 @@ export function LayoutPanel({ onClose, spec }: Props) {
             </div>
           )}
 
-          {/* 模板印章（M5-1 / M5-2） */}
-          <div className="rounded-lg border border-line bg-bg p-2.5">
-            <label className="mb-1.5 block text-[11px] font-medium text-ink">
-              模板印章<em className="ml-1.5 not-italic font-normal text-sub-2">盖在空地上，不覆盖已有作物</em>
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {STAMPS.map((s) => (
-                <button key={s.id} className={btn} onClick={() => stamp(s.id, false)} title={s.hint}>
-                  盖上{s.label} 3×3
-                </button>
-              ))}
-              {selection && (
-                <button
-                  className={btn}
-                  onClick={() => stamp('odd', true)}
-                  title={`把奇异田平铺进选区 ${selection.cols}×${selection.rows}`}
-                >
-                  铺进选区 {selection.cols}×{selection.rows}
-                </button>
-              )}
-            </div>
-            <p className="mt-1.5 text-[10px] leading-4 text-sub-2">
-              {STAMPS.map((s) => `${s.label}：${s.hint}`).join('　')}
-            </p>
-          </div>
         </div>
 
         {/* 底部操作条 */}

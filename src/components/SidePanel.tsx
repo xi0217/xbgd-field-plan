@@ -9,6 +9,7 @@
 
 import { useMemo } from 'react'
 import { paletteOf } from '@core/cropsLoader'
+import { STAMPS } from '@core/templates'
 import { useCanvas, type Tool } from '@state/canvasStore'
 import { cropTint } from './CanvasLayers'
 
@@ -27,6 +28,7 @@ export function SidePanel() {
   const markQ = useCanvas((s) => s.markQ)
   const cropsData = useCanvas((s) => s.crops)
   const selectedZoneId = useCanvas((s) => s.selectedZoneId)
+  const selection = useCanvas((s) => s.selection)
 
   const setTool = useCanvas((s) => s.setTool)
   const setPaintCrop = useCanvas((s) => s.setPaintCrop)
@@ -34,6 +36,8 @@ export function SidePanel() {
   const renameZone = useCanvas((s) => s.renameZone)
   const removeZone = useCanvas((s) => s.removeZone)
   const setSelectedZone = useCanvas((s) => s.setSelectedZone)
+  const stampTemplate = useCanvas((s) => s.stampTemplate)
+  const showToast = useCanvas((s) => s.showToast)
 
   const palette = useMemo(
     () => paletteOf(cropsData, sceneId === 'flower' ? 'flower' : 'crop'),
@@ -64,6 +68,24 @@ export function SidePanel() {
 
   const selectedZone = scene.zones.find((z) => z.id === selectedZoneId) ?? null
   const activeDef = cropsData.byId.get(paintCrop)
+
+  /* 印章的陪种不另开一套配置：取当前调色板里除目标外的作物，优先同熟期，最多 8 种。
+     目标就是画笔选中的品种 —— 玩家不必先开自动布局才能盖章。 */
+  const stampMates = useMemo(() => {
+    const days = activeDef?.matureDays ?? 0
+    return palette
+      .filter((c) => c.id !== paintCrop)
+      .slice()
+      .sort((a, b) => Math.abs(a.matureDays - days) - Math.abs(b.matureDays - days))
+      .slice(0, 8)
+      .map((c) => c.id)
+  }, [palette, activeDef, paintCrop])
+
+  const stamp = (id: 'abundant' | 'odd', into: boolean) => {
+    const rep = stampTemplate(id, paintCrop, stampMates, into && selection ? selection : null)
+    /* 成功提示由 store 统一发；失败没有 toast，这里补一条，免得点了没反应 */
+    if (!rep.ok) showToast(rep.message, 'warn')
+  }
 
   return (
     <aside className="flex w-[236px] shrink-0 flex-col border-r border-line bg-panel">
@@ -167,6 +189,43 @@ export function SidePanel() {
             </div>
           ))}
         </div>
+
+        {/* ---------------- 模板印章：从自动布局弹窗独立出来 ---------------- */}
+        {sceneId === 'crop' && (
+          <div className="rounded-md border border-line bg-bg/40 p-2">
+            <div className="flex items-baseline justify-between">
+              <div className="text-[10.5px] font-medium text-sub">模板印章</div>
+              <div className="text-[9.5px] text-sub-2">盖在空地，不覆盖作物</div>
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 gap-1">
+              {STAMPS.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => stamp(s.id, false)}
+                  title={s.hint}
+                  className="rounded border border-line py-1 text-[10.5px] text-sub transition hover:border-line-2 hover:text-ink"
+                >
+                  盖上{s.label} 3×3
+                </button>
+              ))}
+            </div>
+            {selection && (
+              <button
+                onClick={() => stamp('odd', true)}
+                title={`把奇异田平铺进选区 ${selection.cols}×${selection.rows}`}
+                className="mt-1 w-full rounded border border-green-line bg-green-soft py-1 text-[10.5px] text-green transition hover:brightness-95"
+              >
+                铺进选区 {selection.cols}×{selection.rows}
+              </button>
+            )}
+            <div className="mt-1.5 text-[10px] leading-relaxed text-sub-2">
+              目标：{activeDef?.name ?? paintCrop} · 奇异田陪种自动取 {stampMates.length} 种（优先同熟期）
+            </div>
+            <div className="mt-1 text-[9.5px] leading-relaxed text-sub-2">
+              {STAMPS.map((s) => `${s.label}：${s.hint}`).join(' ')}
+            </div>
+          </div>
+        )}
 
         {/* ---------------- 规划框 ---------------- */}
         {scene.zones.length > 0 && (
