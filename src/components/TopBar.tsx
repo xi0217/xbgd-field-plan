@@ -3,6 +3,7 @@
  * --------------------------------------------------------------------------*/
 
 import { useEffect, useState } from 'react'
+import { FLOWER_TAB_ENABLED, isSceneSelectable } from '@core/types'
 import { useCanvas } from '@state/canvasStore'
 import { PlanPanel } from './PlanPanel'
 import { LayoutPanel } from './LayoutPanel'
@@ -58,16 +59,32 @@ export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
       >
         作物田
       </button>
+      {/* M7 之前花田只留一个灰掉的入口：点了只提示，不切场景。
+          数据层的 setScene('flower') / 场景隔离 / 两个 scene key 全部保留，见 core/types.ts。 */}
       <button
-        onClick={() => setScene('flower')}
+        onClick={() => {
+          if (!isSceneSelectable('flower')) {
+            showToast('花田功能后续开放（M7）：花卉数据、调色板与杂交判定尚未接入', 'warn')
+            return
+          }
+          setScene('flower')
+        }}
+        aria-disabled={!isSceneSelectable('flower')}
         className={`rounded-t border px-2.5 py-1 text-[12px] transition ${
-          sceneId === 'flower'
-            ? 'border-green-line bg-green-soft font-medium text-green'
-            : 'border-transparent text-sub hover:border-line hover:text-ink'
+          !isSceneSelectable('flower')
+            ? 'cursor-not-allowed border-transparent text-sub-2 opacity-55'
+            : sceneId === 'flower'
+              ? 'border-green-line bg-green-soft font-medium text-green'
+              : 'border-transparent text-sub hover:border-line hover:text-ink'
         }`}
-        title="花田：花卉数据与杂交判定在 M7 接入，现在可以摆放与规划"
+        title={
+          FLOWER_TAB_ENABLED
+            ? '花田：不占耕地'
+            : '花田功能后续开放（M7）：现在不可选中'
+        }
       >
         花田
+        {!FLOWER_TAB_ENABLED && <span className="ml-1 text-[9px] text-sub-2">待开放</span>}
       </button>
 
       <div className="ml-2 flex items-center gap-0.5 border-l border-line pl-2">

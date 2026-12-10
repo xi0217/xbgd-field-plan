@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { genGuard, findFreeRect, placeTemplate } from '../src/core/placement'
 import { loadCropData } from '../src/core/cropsLoader'
 import { scoreScene } from '../src/core/score'
-import type { CropDataFile, Project } from '../src/core/types'
+import { FLOWER_TAB_ENABLED, isSceneSelectable, type CropDataFile, type Project } from '../src/core/types'
 import { DEFAULT_WEIGHTS } from '../src/core/weights'
 import { emptyScene, plantAt } from './helpers'
 
@@ -69,6 +69,21 @@ describe('接缝 2：Project 必须能纯 JSON 往返', () => {
   it('两个 scene key 都在（花田暂时是空网格也得存）——分期新增界面不改存档结构', () => {
     const p = JSON.parse(JSON.stringify(mkProject())) as Project
     expect(p.scenes.crop.scene).toBe('crop')
+    expect(p.scenes.flower.scene).toBe('flower')
+    expect(p.scenes.flower.cells).toHaveLength(24)
+  })
+
+  /* 花田 Tab 灰显是**界面层**的事：开关关着，数据和切换逻辑一条都不能少。
+     否则 M7 解灰时就变成「改存档结构」而不是「填内容」了。 */
+  it('M7 前花田界面不可选中，作物田始终可选', () => {
+    expect(FLOWER_TAB_ENABLED).toBe(false)
+    expect(isSceneSelectable('crop')).toBe(true)
+    expect(isSceneSelectable('flower')).toBe(false)
+  })
+
+  it('界面开关不影响花田场景数据：flower 仍是完整空网格', () => {
+    const p = JSON.parse(JSON.stringify(mkProject())) as Project
+    expect(isSceneSelectable('flower')).toBe(false)
     expect(p.scenes.flower.scene).toBe('flower')
     expect(p.scenes.flower.cells).toHaveLength(24)
   })

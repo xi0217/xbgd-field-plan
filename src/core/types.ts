@@ -36,6 +36,25 @@ export type FieldType = 'abundant' | 'odd' | 'king' | 'normal' | 'flower' | 'for
 export type SceneId = 'crop' | 'flower'
 
 /**
+ * 分期开关（M7）：花田 Tab 在花卉功能接入前**灰显、不可选中**。
+ *
+ * 这是**纯界面开关**，只决定顶部 Tab 能不能点进去：
+ *   · 存档结构不变 —— `scenes.flower` 仍是硬结构，照常写入、读取、裁剪、校验；
+ *   · 数据层不变 —— `setScene('flower')`、场景隔离、切换不销毁数据、画笔跟随
+ *     全部保留，并有单测持续覆盖，M7 不必重写；
+ *   · 求解 / 校验 / 评分里的花田分支也不动。
+ *
+ * M7 接入花卉数据、花卉调色板与杂交判定后，把这里改成 `true` 即可解灰
+ * （对应任务清单 M7-4「花田 Tab 解灰」），不需要改组件或存档格式。
+ */
+export const FLOWER_TAB_ENABLED = false
+
+/** 某个界面当前是否允许玩家选中。UI 唯一口径；数据层不受它约束。 */
+export function isSceneSelectable(id: SceneId): boolean {
+  return id !== 'flower' || FLOWER_TAB_ENABLED
+}
+
+/**
  * 一格地。
  *
  * 与 `placement.ts` 的 `CellLike` 结构兼容（都有 `kind`），所以 `Cell[]` 可以直接

@@ -2,8 +2,8 @@
 
 作物田布局的概率规划工具：在一整块网格上排布作物，实时给出每格丰硕 / 奇异概率与果王候选窗口，并指出哪些摆法会白白浪费材料。
 
-**当前状态（2026-12-10）**：M0–M6 关键路径全部完成（规则引擎、画布编辑、评分校验、自动布局、桌面能力、打包），**228 个单测全过、typecheck / build / CDP 实测通过**，已产出 portable + zip 安装包。原型 v0.14 冻结在 tag `proto-0.14`。
-唯一剩余的是 **M7 花卉布局（9 项，后置可选）**——文档定的触发条件是「真实用下来确实需要花田」，开工前需产品拍板；分期约束三条已提前满足。
+**当前状态（2026-12-10）**：M0–M6 关键路径全部完成（规则引擎、画布编辑、评分校验、自动布局、桌面能力、打包），**257 个单测全过、typecheck / build / CDP 实测通过**，已产出 portable + zip 安装包。原型 v0.14 冻结在 tag `proto-0.14`。
+唯一剩余的是 **M7 花卉布局（9 项，后置可选）**——文档定的触发条件是「真实用下来确实需要花田」，开工前需产品拍板；分期约束三条已提前满足。顶部「花田」Tab 当前**灰显不可选中**（点击只提示后续开放），`scenes.flower` 存档结构与切换逻辑仍保留，M7 翻开 `src/core/types.ts` 的 `FLOWER_TAB_ENABLED` 即可解灰。
 
 ## 怎么跑
 
@@ -11,7 +11,7 @@
 npm install
 npm run dev        # 起窗口 + 热更新
 npm run typecheck  # tsc --noEmit（TS 5 strict + noUncheckedIndexedAccess）
-npm test           # vitest（core 纯函数 + store + 存档 + 求解器，228 用例）
+npm test           # vitest（core 纯函数 + store + 存档 + 求解器，257 用例）
 npm run build      # 输出 out/，可 electron 直接加载
 npm run dist       # 打包 portable + zip 到 release/
 ```
