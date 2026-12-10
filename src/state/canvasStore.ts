@@ -27,7 +27,7 @@ import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/wei
 import { findVariants } from '@core/variant'
 import { findFreeRect, placeTemplate, type PlacementScene } from '@core/placement'
 import { pruneEmptyZones } from '@core/zones'
-import { GOAL_MODES, minCellsForGoal, type GoalMode, type SolverResult } from '@core/solver'
+import { GOAL_MODES, KING_LAYOUT_MODES, minCellsForGoal, type GoalMode, type KingLayoutMode, type SolverResult } from '@core/solver'
 import { STAMPS, tileStamp, resolveRole, type StampId } from '@core/templates'
 import type { Cell, CropId, CropDataFile, Project, Quality, Scene, SceneId } from '@core/types'
 
@@ -98,6 +98,8 @@ export interface LayoutConfig {
   n: number
   kp: number
   goal: GoalMode
+  /** 果王条带衔接方式。默认 separate，保持旧版布局结果不变 */
+  kingLayout: KingLayoutMode
 }
 
 /** 一次生成/印章的落地报告，供面板与 toast 共用同一份文案。 */
@@ -305,6 +307,7 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       n: 55,
       kp: 6,
       goal: 'king',
+      kingLayout: 'separate',
     },
 
     current: () => get().project.scenes[get().sceneId],
@@ -595,6 +598,9 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       const cur = get().layout
       const merged = { ...cur, ...patch }
       const goal = GOAL_MODES.some((g) => g.id === merged.goal) ? merged.goal : cur.goal
+      const kingLayout = KING_LAYOUT_MODES.some((m) => m.id === merged.kingLayout)
+        ? merged.kingLayout!
+        : (cur.kingLayout ?? 'separate')
       const mates = merged.mates.filter((id) => id !== merged.target).slice(0, 8)
       set({
         layout: {
@@ -603,6 +609,7 @@ export const useCanvas = create<CanvasState>()((set, get) => {
           n: Math.max(minCellsForGoal(goal), Math.min(200, Math.floor(merged.n))),
           kp: Math.max(0, Math.min(60, Math.round(merged.kp))),
           goal,
+          kingLayout,
         },
       })
     },

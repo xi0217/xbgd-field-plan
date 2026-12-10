@@ -43,7 +43,7 @@ function reset(cols = 20, rows = 14, budget = 55) {
     undoStack: [],
     redoStack: [],
     hydrated: true,
-    layout: { target: 'tomato', mates: ['wheat', 'cabbage', 'eggplant'], n: 55, kp: 6, goal: 'king' },
+    layout: { target: 'tomato', mates: ['wheat', 'cabbage', 'eggplant'], n: 55, kp: 6, goal: 'king', kingLayout: 'separate' },
   })
 }
 
@@ -58,6 +58,31 @@ const planted = (): number =>
 beforeEach(() => reset())
 
 describe('applyGenerated：求解结果落地', () => {
+  it('紧凑档果王正常落地：6×9 规划框、共享普通行、一次撤销整体退回', () => {
+    const r = solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 20, rows: 14, kingLayout: 'compact' })
+    expect(r.kingLayout).toBe('compact')
+    expect(r.H).toBe(9)
+    const rep = st().applyGenerated(r, 'tomato', ['wheat'])
+    expect(rep.ok).toBe(true)
+    const crop = st().project.scenes.crop
+    const z = crop.zones[0]!
+    expect(z.cols).toBe(r.W)
+    expect(z.rows).toBe(9)
+    expect(z.area).toBe(r.used)
+    expect(planted()).toBe(r.targetCount)
+    const q = (x: number, y: number) => {
+      const c = crop.cells[y * crop.cols + x]
+      return c?.kind === 'planted' ? c.quality : null
+    }
+    /* 行序 普 / 变异 / 共享普 / 变异 / 普 …：第 2 行之后不再多出一行普通 */
+    expect([q(0, 0), q(0, 1), q(0, 2), q(0, 3), q(0, 4)]).toEqual([
+      'normal', 'big', 'normal', 'big', 'normal',
+    ])
+    st().undo()
+    expect(planted()).toBe(0)
+    expect(st().project.scenes.crop.zones).toHaveLength(0)
+  })
+
   it('果王 55 格落左上 (0,0)，带 gen 标记与形态', () => {
     const r = solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 20, rows: 14 })
     const rep = st().applyGenerated(r, 'tomato', ['wheat', 'cabbage', 'eggplant'])
@@ -219,5 +244,15 @@ describe('setLayout：配置约束', () => {
     expect(st().layout.n).toBe(6)
     st().setLayout({ n: 6, goal: 'catalog' as const })
     expect(st().layout.n).toBe(9)
+  })
+
+  it('条带衔接档位可切换，非法值回退到当前档', () => {
+    expect(st().layout.kingLayout).toBe('separate')
+    st().setLayout({ kingLayout: 'compact' })
+    expect(st().layout.kingLayout).toBe('compact')
+    st().setLayout({ kingLayout: 'bogus' as never })
+    expect(st().layout.kingLayout).toBe('compact')
+    st().setLayout({ kingLayout: 'separate' })
+    expect(st().layout.kingLayout).toBe('separate')
   })
 })

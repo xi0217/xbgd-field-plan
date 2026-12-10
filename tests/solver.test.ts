@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   GOAL_MODES,
+  KING_LAYOUT_MODES,
   buildKingBoard,
   buildNeighbours,
   kingPlan,
@@ -193,6 +194,89 @@ describe('M5-5 果王确定性构造', () => {
     expect(r.cells.some((c) => c.quality === 'big')).toBe(true)
     expect(r.cells.some((c) => c.quality === 'odd')).toBe(true)
     expect(r.cells.some((c) => c.quality === 'normal')).toBe(true)
+  })
+})
+
+describe('果王条带衔接：独立 / 紧凑', () => {
+  it('两档常量齐全，默认仍是独立档（旧存档/旧调用结果不变）', () => {
+    expect(KING_LAYOUT_MODES.map((m) => m.id)).toEqual(['separate', 'compact'])
+    expect(kingPlan(55, 17, 12)!.mode).toBe('separate')
+    expect(solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 17, rows: 12 }).kingLayout).toBe('separate')
+    expect(solve({ n: 30, k: 3, kp: 6, goal: 'catalog', steps: 300 }).kingLayout).toBe('separate')
+  })
+
+  it('紧凑档 55 格：4 带只占 9 行，40 候选 / 12 并行', () => {
+    const p = kingPlan(55, 17, 12, 'compact')!
+    expect(p).not.toBeNull()
+    expect(p.mode).toBe('compact')
+    expect(p.bands).toBe(4)
+    expect(p.W).toBe(6)
+    expect(p.used).toBe(54)
+    expect(p.candidateWindows).toBe(40)
+    expect(p.windows).toBe(12)
+    /* 共享行必须够长，所以每带列数统一 */
+    expect(p.bandCols).toEqual([6, 6, 6, 6])
+
+    const b = buildKingBoard(p)
+    expect(b.H).toBe(2 * 4 + 1)
+    expect(b.windows).toHaveLength(12)
+    for (let y = 0; y < b.H; y += 2) {
+      expect(b.rows[y]!.every((q) => q === 'normal'), `第 ${y} 行应全是普通`).toBe(true)
+    }
+    for (let y = 1; y < b.H; y += 2) {
+      expect(b.rows[y]![0]).toBe('big')
+      expect(b.rows[y]![1]).toBe('odd')
+    }
+  })
+
+  it('同格数预算下紧凑档窗口严格更多，独立档黄金样本不被改动', () => {
+    const sep = solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 17, rows: 12 })
+    const cmp = solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 17, rows: 12, kingLayout: 'compact' })
+    expect([sep.H, sep.candidateWindows, sep.windows, sep.used]).toEqual([6, 32, 9, 54])
+    expect(cmp.H).toBe(9)
+    expect(cmp.candidateWindows).toBeGreaterThan(sep.candidateWindows)
+    expect(cmp.windows).toBeGreaterThan(sep.windows)
+    expect(cmp.used).toBeLessThanOrEqual(sep.used)
+    expect(cmp.targetCount).toBe(cmp.used) // 每格都种满，没有缺角
+  })
+
+  it('紧凑档并行窗口互不重叠：每带统一取上族 2×2 就避开共享行', () => {
+    const b = buildKingBoard(kingPlan(55, 17, 12, 'compact')!)
+    const occupied = new Set<string>()
+    for (const w of b.windows) {
+      /* 上族窗口 = 顶普通行 (y−1) + 变异行 (y)，两列 (x, x+1) */
+      for (let dy = -1; dy <= 0; dy++) {
+        for (let dx = 0; dx <= 1; dx++) {
+          const key = `${w.x + dx}:${w.y + dy}`
+          expect(occupied.has(key), `格子 ${key} 被两个并行窗口共用`).toBe(false)
+          occupied.add(key)
+        }
+      }
+    }
+    expect(occupied.size).toBe(b.windows.length * 4)
+  })
+
+  it('紧凑档边界：6 格与独立档一致，15 格只有一带、无共享机会', () => {
+    const c6 = kingPlan(6, 20, 14, 'compact')!
+    const s6 = kingPlan(6, 20, 14)!
+    expect([c6.W, c6.used, c6.candidateWindows, c6.windows]).toEqual([2, 6, 2, 1])
+    expect([s6.W, s6.used, s6.candidateWindows]).toEqual([2, 6, 2])
+    const c15 = kingPlan(15, 20, 14, 'compact')!
+    expect(c15.bands).toBe(1)
+    expect(c15.W).toBe(5)
+    expect(c15.candidateWindows).toBe(8)
+  })
+
+  it('紧凑档同样遵守画布尺寸：7×4 排不出', () => {
+    expect(kingPlan(55, 7, 4, 'compact')).toBeNull()
+    const r = solve({ n: 55, k: 3, kp: 6, goal: 'king', cols: 7, rows: 4, kingLayout: 'compact' })
+    expect(r.W).toBe(0)
+    expect(r.kingLayout).toBe('compact')
+  })
+
+  it('紧凑档确定性：同输入两次棋盘逐格一致', () => {
+    const cfg = { n: 55, k: 3, kp: 6, goal: 'king' as const, cols: 17, rows: 12, kingLayout: 'compact' as const }
+    expect(fingerprint(solve(cfg))).toBe(fingerprint(solve(cfg)))
   })
 })
 

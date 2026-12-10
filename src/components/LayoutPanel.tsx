@@ -15,7 +15,7 @@ import { useCanvas } from '@state/canvasStore'
 import { clampDraftInt, parseDraftInt } from '@core/numberInput'
 import { paletteOf } from '@core/cropsLoader'
 import { ESTIMATE_PREMISE, SCORE_DISCLAIMER } from '@core/weights'
-import { GOAL_BY_ID, GOAL_MODES, minCellsForGoal, kpCapFor, solve, type SolverResult } from '@core/solver'
+import { GOAL_BY_ID, GOAL_MODES, KING_LAYOUT_MODES, minCellsForGoal, kpCapFor, solve, type SolverResult } from '@core/solver'
 import { resolveRole } from '@core/templates'
 import { cropTint } from './CanvasLayers'
 
@@ -77,6 +77,7 @@ export function LayoutPanel({ onClose, spec }: Props) {
       cols: spec.cols,
       rows: spec.rows,
       targetMultiplier: multiplier,
+      kingLayout: layout.kingLayout,
     })
   }
 
@@ -164,6 +165,33 @@ export function LayoutPanel({ onClose, spec }: Props) {
               <b className="text-ink">优化目标：</b>{meta.proxy}
             </p>
           </div>
+
+          {/* 果王条带衔接：独立 / 紧凑。只改几何构造，2×2 判定口径不变 */}
+          {meta.engine === 'king' && (
+            <div className="mb-3">
+              <label className="mb-1 block text-[11px] font-medium text-ink">
+                条带衔接<em className="ml-1.5 not-italic font-normal text-sub-2">仅果王模式 · 决定换行处普通行怎么处理</em>
+              </label>
+              <div className="flex gap-1">
+                {KING_LAYOUT_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setLayout({ kingLayout: m.id })}
+                    className={`flex-1 rounded border px-2 py-1.5 text-[11px] transition ${
+                      layout.kingLayout === m.id
+                        ? 'border-green-line bg-green-soft font-medium text-green'
+                        : 'border-line text-sub hover:border-line-2 hover:text-ink'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 rounded bg-[#f6f3ea] px-2 py-1.5 text-[10px] leading-4 text-sub">
+                {KING_LAYOUT_MODES.find((m) => m.id === layout.kingLayout)?.hint}
+              </p>
+            </div>
+          )}
 
           {/* 目标作物 */}
           <div className="mb-3">
@@ -311,8 +339,12 @@ export function LayoutPanel({ onClose, spec }: Props) {
               <Preview result={result} target={target} mates={layout.mates} />
               {result.engine === 'king' ? (
                 <p className="mt-2 text-[10px] leading-4 text-sub">
-                  金框 = 丰硕 · 紫框 = 奇异 · 淡色 = 普通（触发源）。{result.bands} 条带 × 3 行，
-                  每多 1 列（3 格）多 2 个窗口；其中 {result.windows} 个互不重叠、可同轮触发。
+                  金框 = 丰硕 · 紫框 = 奇异 · 淡色 = 普通（触发源）。{result.bands} 条带 ·{' '}
+                  {result.kingLayout === 'compact'
+                    ? `紧凑衔接：相邻带复用同一行普通株，只占 ${result.H} 行（独立档要 ${result.bands * 3} 行）；共享行更容易被判成变异株，补种更频繁`
+                    : `独立衔接：每带独占 3 行，共 ${result.H} 行；换行处两行普通凑不出窗口，但两带补种互不干扰`}
+                  。每带每多 1 列多 2 个窗口；其中 {result.windows} 个互不重叠、可同轮触发
+                  {result.kingLayout === 'compact' ? '（每带统一取上族窗口即可避开共享行）' : ''}。
                   这是<b className="text-ink">结构收益</b>不是概率：软件只保证窗口凑齐了同品种丰硕 + 奇异。
                 </p>
               ) : (

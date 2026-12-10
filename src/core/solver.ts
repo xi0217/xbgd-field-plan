@@ -21,6 +21,33 @@ export type EngineKind = 'odd' | 'abundant' | 'king'
 /** M5-7 目标模式。三种对应三种变异目标，见 GOAL_MODES 的 proxy 说明。 */
 export type GoalMode = 'king' | 'catalog' | 'xp'
 
+/**
+ * 果王条带的衔接方式（玩家可在自动布局面板里切）。
+ *
+ *   separate 独立：每条带独占「普通 / 变异 / 普通」3 行。换行处出现两行连续普通，
+ *                  两格都凑不出窗口，等于白占一行；好处是两带补种互不干扰。
+ *   compact  紧凑：相邻带复用中间那行普通株，行数从 3×bands 降到 2×bands+1。
+ *                  同样耕地能排更多窗口；代价是共享行同时被上下两带的丰/异夹着，
+ *                  按规则 4.4 更容易被判成变异株，搬运补种更频繁。
+ *
+ * 两档只改几何构造，不动 2×2 判定：候选窗口仍是每带 2×(列数−1)，
+ * 并行窗口仍是每带 floor(列数/2)。
+ */
+export type KingLayoutMode = 'separate' | 'compact'
+
+export const KING_LAYOUT_MODES: readonly { id: KingLayoutMode; label: string; hint: string }[] = [
+  {
+    id: 'separate',
+    label: '独立',
+    hint: '每条带各有专属普通行，两带补种互不干扰、操作最省心；换行处会有两行连续普通，白占一行格数。',
+  },
+  {
+    id: 'compact',
+    label: '紧凑',
+    hint: '相邻带复用同一行普通株，同样耕地能排更多果王窗口；但共享行更容易被判成变异株，补种更频繁。',
+  },
+]
+
 /** 果王布局里一株的形态标记。与 types.ts 的 Quality 同义，这里保持求解器零依赖。 */
 export type SolverQuality = 'normal' | 'big' | 'odd'
 
@@ -106,6 +133,8 @@ export interface SolverConfig {
   rows?: number
   /** 目标株权重倍数，由上层按目标作物的 harvests / matureDays 传入 */
   targetMultiplier?: number
+  /** 果王条带衔接方式。只作用于 king 引擎，默认 separate（旧存档/旧调用结果不变） */
+  kingLayout?: KingLayoutMode
 }
 
 /** 棋盘里一格。role: 0=目标，1..k=陪种，null=不种（缺角 / 窄带右侧 / 丰硕外圈留空）。 */
@@ -143,6 +172,8 @@ export interface SolverResult {
   bands: number
   /** 果王实际占用格数 */
   used: number
+  /** 果王条带衔接方式；非果王引擎恒为 separate */
+  kingLayout: KingLayoutMode
   score: number
   ms: number
 }
@@ -495,6 +526,7 @@ function solveAnnealed(cfg: SolverConfig, engine: 'odd' | 'abundant'): SolverRes
     bands: 0,
     /* 奇异每格都种（目标或陪种），占用 = n；丰硕若偶有留空，占用只算真正种下的目标株 */
     used: engine === 'abundant' ? T : n,
+    kingLayout: 'separate',
     score: best?.score ?? 0,
     ms: now() - t0,
   }
@@ -505,10 +537,14 @@ function solveAnnealed(cfg: SolverConfig, engine: 'odd' | 'abundant'): SolverRes
  * --------------------------------------------------------------------------*/
 
 export interface KingPlan {
+  /** 条带衔接方式 */
+  mode: KingLayoutMode
   K: number
   bands: number
-  /** 每带的「双列单元」数。每单元 2 列（上普 / 中丰异交替 / 下普），占 6 格 */
+  /** 每带的「双列单元」数。独立档每单元 2 列（上普 / 中丰异交替 / 下普），占 6 格 */
   bandWins: number[]
+  /** 每带实际列数。紧凑档全部相等（共享行必须够长） */
+  bandCols: number[]
   /** 哪一带额外多 1 列（-1 = 无）。n 不是 6 的倍数且余 ≥3 时用满这 3 格 */
   extraBand: number
   W: number
@@ -522,14 +558,23 @@ export interface KingPlan {
 }
 
 /**
- * 尺寸反推：窗口尽量均分到各带。
- *
- * 换算口径（与游戏内三排布局一致）：N 列占 3N 格，给 2×(N−1) 个候选窗口。
- * 原实现把「2 列 6 格」写死成一个单元，15 格只能排 12 格、报 2 个窗口；
- * 这里在余数 ≥3 时补 1 列，让 15 格排满 5 列、报 8 个候选窗口。
- * 55 格余 1 格，不补列，黄金样本（2 带 9 窗口 54 格 @ W=10）保持不变。
+ * 尺寸反推入口。mode 决定条带怎么接：
+ *   separate —— 沿用原型口径：N 列占 3N 格，给 2×(N−1) 个候选窗口；
+ *                余数 ≥3 时补 1 列，让 15 格排满 5 列、报 8 个候选窗口。
+ *                55 格余 1 格不补列，黄金样本（2 带 9 窗口 54 格 @ W=10）保持不变。
+ *   compact  —— 相邻带复用普通行，首带 3 行、之后每带 2 行，共 2×bands+1 行；
+ *                C 列 × b 带占 C×(2b+1) 格，枚举 C、b 取预算内窗口最多的解。
  */
-export function kingPlan(n: number, cols: number, rows: number): KingPlan | null {
+export function kingPlan(
+  n: number,
+  cols: number,
+  rows: number,
+  mode: KingLayoutMode = 'separate',
+): KingPlan | null {
+  return mode === 'compact' ? kingPlanCompact(n, cols, rows) : kingPlanSeparate(n, cols, rows)
+}
+
+function kingPlanSeparate(n: number, cols: number, rows: number): KingPlan | null {
   const gap = KING_GAP
   const perBandMax = Math.max(1, Math.floor(Math.max(2, cols - 2 * gap) / 2))
   for (let K = Math.floor(n / 6); K >= 1; K--) {
@@ -541,6 +586,7 @@ export function kingPlan(n: number, cols: number, rows: number): KingPlan | null
     const base = Math.floor(K / bands)
     const extra = K % bands
     const bandWins: number[] = []
+    const bandCols: number[] = []
     /* 多出来的 1 列放第一带；放这里不影响黄金样本的首带列数 */
     const extraBand = extraCols ? 0 : -1
     let used = 0
@@ -550,6 +596,7 @@ export function kingPlan(n: number, cols: number, rows: number): KingPlan | null
       const w = base + (b < extra ? 1 : 0)
       bandWins.push(w)
       const colsInBand = 2 * w + (b === extraBand ? 1 : 0)
+      bandCols.push(colsInBand)
       used += 3 * colsInBand
       W = Math.max(W, colsInBand)
       candidateWindows += (colsInBand - 1) * 2
@@ -557,7 +604,7 @@ export function kingPlan(n: number, cols: number, rows: number): KingPlan | null
     if (W + 2 * gap > cols) continue
     if (used > n) continue
     return {
-      K, bands, bandWins, extraBand, W,
+      mode: 'separate', K, bands, bandWins, bandCols, extraBand, W,
       perBand: bandWins[0]!,
       rowsNeed: bands * 3 + 2 * gap,
       used,
@@ -568,6 +615,58 @@ export function kingPlan(n: number, cols: number, rows: number): KingPlan | null
   return null
 }
 
+/**
+ * 紧凑档：相邻带共享一行普通株，总行数 2×bands+1。
+ *
+ * 所有带统一列数 C —— 共享行必须够长；若第二带比第一带宽，多出来的列上方没有
+ * 普通触发源，2×2 窗口就不成立。枚举 (C, bands)，在 used ≤ n 且装得进画布的组合里
+ * 取「候选窗口最多 → 并行最多 → 占格最少」的解。所以同样 55 格预算下会从独立档的
+ * 2 带 32 窗口变成 4 带 40 窗口，而不是单纯把 6 行压成 5 行。
+ */
+function kingPlanCompact(n: number, cols: number, rows: number): KingPlan | null {
+  const gap = KING_GAP
+  const maxC = cols - 2 * gap
+  const maxB = Math.floor((rows - 2 * gap - 1) / 2)
+  if (maxC < 2 || maxB < 1) return null
+  let best: { C: number; bands: number; used: number; cand: number; par: number } | null = null
+  for (let bands = 1; bands <= maxB; bands++) {
+    const H = 2 * bands + 1
+    for (let C = 2; C <= maxC; C++) {
+      const used = C * H
+      if (used > n) break
+      const cand = bands * 2 * (C - 1)
+      const par = bands * Math.floor(C / 2)
+      if (
+        !best ||
+        cand > best.cand ||
+        (cand === best.cand &&
+          (par > best.par ||
+            (par === best.par &&
+              (used < best.used || (used === best.used && bands < best.bands)))))
+      ) {
+        best = { C, bands, used, cand, par }
+      }
+    }
+  }
+  if (!best) return null
+  const { C, bands, used, cand, par } = best
+  const perBand = Math.floor(C / 2)
+  return {
+    mode: 'compact',
+    K: par,
+    bands,
+    bandWins: Array.from({ length: bands }, () => perBand),
+    bandCols: Array.from({ length: bands }, () => C),
+    extraBand: -1,
+    W: C,
+    perBand,
+    rowsNeed: 2 * bands + 1 + 2 * gap,
+    used,
+    windows: par,
+    candidateWindows: cand,
+  }
+}
+
 export interface KingBoard {
   W: number
   H: number
@@ -575,28 +674,42 @@ export interface KingBoard {
   windows: Array<{ x: number; y: number }>
 }
 
-/** 普通带 / 丰·奇交替带 / 普通带。带与带紧贴，相邻两格都是普通，凑不出窗口。 */
+/**
+ * 普通带 / 丰·奇交替带 / 普通带。
+ *   独立档：带与带紧贴，衔接处两行都是普通，凑不出窗口 —— 这一行就是冗余。
+ *   紧凑档：第 b 带直接复用第 b−1 带已 push 的底普通行当顶普通行，因此每带只加 2 行，
+ *           总行数 2×bands+1。共享行上下各有一族窗口，候选总数不变、占格更少。
+ */
 export function buildKingBoard(plan: KingPlan): KingBoard {
-  const { bands, bandWins, extraBand, W } = plan
-  const H = bands * 3
+  const { bands, W, mode } = plan
+  const H = mode === 'compact' ? 2 * bands + 1 : 3 * bands
   const rows: Array<Array<SolverQuality | null>> = []
-  const colsOf = (b: number) => bandWins[b]! * 2 + (b === extraBand ? 1 : 0)
+  const colsOf = (b: number) =>
+    mode === 'compact'
+      ? plan.bandCols[b]!
+      : plan.bandWins[b]! * 2 + (b === plan.extraBand ? 1 : 0)
+
+  const normalRow = (w: number): Array<SolverQuality | null> => {
+    const r = new Array<SolverQuality | null>(W).fill(null)
+    for (let x = 0; x < w; x++) r[x] = 'normal'
+    return r
+  }
+  const mixedRow = (w: number): Array<SolverQuality | null> => {
+    const r = new Array<SolverQuality | null>(W).fill(null)
+    for (let x = 0; x < w; x++) r[x] = x % 2 === 0 ? 'big' : 'odd'
+    return r
+  }
+
   for (let b = 0; b < bands; b++) {
     const w = colsOf(b)
-    const top = new Array<SolverQuality | null>(W).fill(null)
-    const mid = new Array<SolverQuality | null>(W).fill(null)
-    const bot = new Array<SolverQuality | null>(W).fill(null)
-    for (let x = 0; x < w; x++) {
-      top[x] = 'normal'
-      bot[x] = 'normal'
-      mid[x] = x % 2 === 0 ? 'big' : 'odd'
-    }
-    rows.push(top, mid, bot)
+    if (mode === 'separate' || b === 0) rows.push(normalRow(w))
+    rows.push(mixedRow(w))
+    rows.push(normalRow(w))
   }
   /* 并行窗口：中行相邻的一对（偶,奇）才成立，每 2 列一个，互不重叠 */
   const windows: Array<{ x: number; y: number }> = []
   for (let b = 0; b < bands; b++) {
-    const y = b * 3 + 1
+    const y = mode === 'compact' ? 2 * b + 1 : b * 3 + 1
     for (let x = 0; x + 1 < colsOf(b); x += 2) windows.push({ x, y })
   }
   return { W, H, rows, windows }
@@ -605,10 +718,11 @@ export function buildKingBoard(plan: KingPlan): KingBoard {
 function solveKing(cfg: SolverConfig): SolverResult {
   const t0 = now()
   const goal: GoalMode = 'king'
+  const mode = cfg.kingLayout ?? 'separate'
   const n = Math.max(minCellsForGoal(goal), Math.min(200, Math.floor(cfg.n)))
   const cols = cfg.cols ?? 20
   const rows = cfg.rows ?? 14
-  const plan = kingPlan(n, cols, rows)
+  const plan = kingPlan(n, cols, rows, mode)
   if (!plan) {
     return {
       engine: 'king',
@@ -630,6 +744,7 @@ function solveKing(cfg: SolverConfig): SolverResult {
       windowAt: [],
       bands: 0,
       used: 0,
+      kingLayout: mode,
       score: -1,
       ms: now() - t0,
     }
@@ -664,6 +779,7 @@ function solveKing(cfg: SolverConfig): SolverResult {
     windowAt: board.windows,
     bands: plan.bands,
     used: plan.used,
+    kingLayout: mode,
     score: board.windows.length * 1000 + plan.candidateWindows,
     ms: now() - t0,
   }
