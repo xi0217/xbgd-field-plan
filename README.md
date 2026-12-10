@@ -2,7 +2,7 @@
 
 作物田布局的概率规划工具：在一整块网格上排布作物，实时给出每格丰硕 / 奇异概率与果王候选窗口，并指出哪些摆法会白白浪费材料。
 
-**当前状态（2026-12-10）**：M0–M6 关键路径全部完成（规则引擎、画布编辑、评分校验、自动布局、桌面能力、打包），**257 个单测全过、typecheck / build / CDP 实测通过**，已产出 portable + zip 安装包。原型 v0.14 冻结在 tag `proto-0.14`。
+**当前状态（2026-12-10）**：M0–M6 关键路径全部完成（规则引擎、画布编辑、评分校验、自动布局、桌面能力、打包），**272 个单测全过、typecheck / build / CDP 实测通过**，已产出 portable + zip 安装包。原型 v0.14 冻结在 tag `proto-0.14`。作物数据已支持外置覆盖，改自己的 `crops.json` 后重启或点菜单重载即生效。
 唯一剩余的是 **M7 花卉布局（9 项，后置可选）**——文档定的触发条件是「真实用下来确实需要花田」，开工前需产品拍板；分期约束三条已提前满足。顶部「花田」Tab 当前**灰显不可选中**（点击只提示后续开放），`scenes.flower` 存档结构与切换逻辑仍保留，M7 翻开 `src/core/types.ts` 的 `FLOWER_TAB_ENABLED` 即可解灰。
 
 ## 怎么跑
@@ -11,7 +11,7 @@
 npm install
 npm run dev        # 起窗口 + 热更新
 npm run typecheck  # tsc --noEmit（TS 5 strict + noUncheckedIndexedAccess）
-npm test           # vitest（core 纯函数 + store + 存档 + 求解器，257 用例）
+npm test           # vitest（core 纯函数 + store + 存档 + 求解器，272 用例）
 npm run build      # 输出 out/，可 electron 直接加载
 npm run dist       # 打包 portable + zip 到 release/
 ```
@@ -30,7 +30,7 @@ src/core/       规则引擎：纯函数、零依赖、不碰 DOM 与 fs（判�
                  另含 solver.ts 自动布局求解器、templates.ts 模板印章
 src/components/ 组件：只读状态 + 派发动作，不写规则
 src/state/      Zustand store（immer patches 撤销）+ 自动存档 / 文件 I/O / 方案库
-data/           crops.json（外置数据，改数据不用重新打包）
+data/           crops.json（内置数据，同时随包外置到 resources/data/，改它不必重新打包）
 assets/crops/   13 张作物图标，文件名 = id
 build/          icon.ico 应用图标（打包资源，要入库）
 tests/          core / store / 存档 / 求解器的单测
@@ -40,6 +40,16 @@ docs/           技术方案、任务清单、规则文档、黄金样本
 ## 存档位置
 
 `%APPDATA%\XbgdFieldPlan\data\`（目录名 ASCII，发布后不可改）。产品名仍显示为「星布谷地布局规划器」。
+
+## 自定义作物数据
+
+首次启动会在上面这个目录生成 `crops.json` 模板（**空补丁**，不是内置 13 条的副本）。点「文件 ▾ → 编辑作物数据（外置 JSON）…」可直接用系统编辑器打开它。
+
+- 在 `crops` 数组里写**完整条目**（字段照程序目录 `data/crops.json`）即可新增或覆盖作物；内置作物不必复制进来。
+- 要删内置作物，把 `id` 写进 `removed`；只从文件里删掉条目不算删除。
+- 保存后点「重新载入作物数据」立刻生效，**重启软件也会自动加载**。
+- 优先级：用户目录 `crops.json` > 程序目录 `resources/data/crops.json` > 内置数据；按 `id` 逐条合并，坏掉的一层只丢该层并提示，内置数据始终兜底。
+- 新作物会自动出现在调色板、自动布局目标列表和印章选作物弹窗里，不用改代码。
 
 ## 刻意不做的事
 

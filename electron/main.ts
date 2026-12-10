@@ -17,6 +17,8 @@ if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
 const DATA_DIR = join(app.getPath('userData'), 'data')
 const LAYOUT_FILE = join(DATA_DIR, 'layout.json')
 const RECENT_FILE = join(DATA_DIR, 'recent.json')
+const CROPS_FILE_NAME = 'crops.json'
+const USER_CROPS_FILE = join(DATA_DIR, CROPS_FILE_NAME)
 const RECENT_LIMIT = 10
 
 interface RecentEntry {
@@ -30,6 +32,87 @@ let mainWindow: BrowserWindow | null = null
 
 async function ensureDataDir(): Promise<void> {
   await mkdir(DATA_DIR, { recursive: true })
+}
+
+/* ----------------------------------------------------------------------------
+ * 外置作物数据（M2-3 三层合并的 fs 侧）
+ *
+ * 主进程只负责「读字节」，按 id 合并与校验全在渲染层的 cropsLoader，保持
+ * 「main 不做判定」这条边界。两层来源：
+ *   · 程序目录 resources/data/crops.json —— 随包外置的完整副本（remote 层）
+ *   · 用户目录 %APPDATA%/XbgdFieldPlan/data/crops.json —— 玩家自己的补丁（user 层）
+ * 开发态 resourcesPath 指向 Electron 自带目录，回退到项目根的 data/。
+ * --------------------------------------------------------------------------*/
+
+interface CropLayerDto {
+  label: string
+  path: string
+  data: unknown
+  error?: string
+}
+
+interface CropFilesDto {
+  ok: boolean
+  app: CropLayerDto | null
+  user: CropLayerDto | null
+  /** 本次是否刚创建了用户模板（用于给玩家指一次路径） */
+  created: boolean
+  userPath: string
+}
+
+function appCropsPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'data', CROPS_FILE_NAME)
+    : join(app.getAppPath(), 'data', CROPS_FILE_NAME)
+}
+
+/** 文件不存在返回 null（正常情况）；读失败或 JSON 坏了返回带 error 的层，让上层能提示 */
+async function readCropLayer(path: string, label: string): Promise<CropLayerDto | null> {
+  let raw: string
+  try {
+    raw = await readFile(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    return { label, path, data: null, error: (err as Error).message }
+  }
+  try {
+    return { label, path, data: JSON.parse(raw) as unknown }
+  } catch (err) {
+    return { label, path, data: null, error: `JSON 解析失败：${(err as Error).message}` }
+  }
+}
+
+/**
+ * 首次启动放一份**空补丁**模板，绝不复制内置 13 条：
+ * 用户层按 id 与内置合并，整份旧副本会在内置更新后把新作物盖回旧值（方案 11.5）。
+ */
+async function ensureUserCropsFile(dataVersion: string): Promise<boolean> {
+  try {
+    await stat(USER_CROPS_FILE)
+    return false
+  } catch {
+    /* 不存在才创建 */
+  }
+  await ensureDataDir()
+  const template = {
+    _note:
+      '只写要新增 / 覆盖的作物：在 crops 数组里放完整条目（字段照程序目录的 data/crops.json）；要删内置作物，把 id 写进 removed。保存后点「重新载入作物数据」或重启软件生效。内置作物不必复制进来。',
+    schemaVersion: 1,
+    dataVersion,
+    crops: [],
+    removed: [],
+  }
+  await writeFile(USER_CROPS_FILE, `${JSON.stringify(template, null, 2)}\n`, 'utf8')
+  return true
+}
+
+async function readCropFiles(): Promise<CropFilesDto> {
+  const appLayer = await readCropLayer(appCropsPath(), '程序目录 crops.json')
+  const rawVersion = (appLayer?.data as { dataVersion?: unknown } | null)?.dataVersion
+  const version = typeof rawVersion === 'string' && rawVersion.trim() !== '' ? rawVersion : '2026-12-10.1'
+  const created = await ensureUserCropsFile(version)
+  const userLayer = await readCropLayer(USER_CROPS_FILE, '用户目录 crops.json')
+  return { ok: true, app: appLayer, user: userLayer, created, userPath: USER_CROPS_FILE }
 }
 
 async function readRecent(): Promise<RecentEntry[]> {
@@ -95,7 +178,10 @@ function registerIpc(): void {
   ipcMain.handle('layout:list', async () => {
     try {
       await ensureDataDir()
-      return (await readdir(DATA_DIR)).filter((f) => f.endsWith('.json') && f !== 'recent.json')
+      /* crops.json 是作物数据补丁，不是布局存档，不能混进「最近打开」 */
+      return (await readdir(DATA_DIR)).filter(
+        (f) => f.endsWith('.json') && f !== 'recent.json' && f !== CROPS_FILE_NAME,
+      )
     } catch {
       return []
     }
@@ -173,6 +259,15 @@ function registerIpc(): void {
   ipcMain.handle('window:topState', () => {
     const win = BrowserWindow.getFocusedWindow() ?? mainWindow
     return win ? win.isAlwaysOnTop() : false
+  })
+
+  /* ---- 外置作物数据：读两层 / 用系统默认编辑器打开用户补丁 ---- */
+  ipcMain.handle('crops:open', async () => readCropFiles())
+  ipcMain.handle('crops:reveal', async () => {
+    /* 顺手确保模板存在，否则首次点击会打开一个不存在的文件 */
+    await readCropFiles()
+    const err = await shell.openPath(USER_CROPS_FILE)
+    return err ? { ok: false, reason: err } : { ok: true }
   })
 
   ipcMain.handle('app:info', async () => ({

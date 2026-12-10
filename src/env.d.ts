@@ -36,6 +36,30 @@ export interface WindowApi {
   topState: () => Promise<boolean>
 }
 
+/** 主进程读回来的一层作物数据；data 是尚未校验的 JSON，校验合并交给 cropsLoader */
+export interface CropLayerDto {
+  label: string
+  path: string
+  data: unknown
+  error?: string
+}
+
+export interface CropFilesResult {
+  ok: boolean
+  /** 程序目录 resources/data/crops.json，作为 remote 层 */
+  app: CropLayerDto | null
+  /** 用户目录 data/crops.json，作为 user 层（优先级最高） */
+  user: CropLayerDto | null
+  /** 本次是否刚生成用户模板 */
+  created: boolean
+  userPath: string
+}
+
+export interface CropsApi {
+  open: () => Promise<CropFilesResult>
+  reveal: () => Promise<{ ok: boolean; reason?: string }>
+}
+
 export interface AppInfo {
   appId: string
   userData: string
@@ -46,6 +70,7 @@ declare global {
   interface Window {
     api: {
       layout: LayoutApi
+      crops: CropsApi
       window: WindowApi
       /** 注册快捷键转发监听，返回取消订阅函数 */
       onShortcut: (cb: (action: string) => void) => () => void

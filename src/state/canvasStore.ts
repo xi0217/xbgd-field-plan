@@ -18,7 +18,7 @@
 import { create } from 'zustand'
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'immer'
 import builtinData from '../../data/crops.json'
-import { loadCropData, paletteOf, type LoadResult } from '@core/cropsLoader'
+import { loadCropData, paletteOf, type LayerSource, type LoadResult } from '@core/cropsLoader'
 import { checkDrop, moveRect, rectOf, selectionInfo, zonesAfterMove, type Rect, type Point } from '@core/selection'
 import { reshapeNotice, resizeScene } from '@core/reshape'
 import { cloneScene, PLAN_LIMIT, readPlans, writePlans, type SavedPlan } from './plans'
@@ -59,9 +59,24 @@ const COALESCE_MS = 900
 /** 历史上限（步）。与原型一致 */
 const HISTORY_LIMIT = 80
 
-const crops: LoadResult = loadCropData({
-  builtin: { label: '内置 data/crops.json', data: builtinData as CropDataFile },
-})
+/**
+ * 作物表的唯一构造入口。内置那份永远当地基，外置层只按 id 覆盖 / 追加 / 墓碑删除。
+ *
+ * 程序目录那份外置副本跟内置一字不差时直接跳过：它只是随包附带的备份，
+ * 若当成 remote 层合并，report 会刷出 13 条「被覆盖」的假消息。只有玩家
+ * 真的改过它，才作为一层参与合并。
+ */
+export function buildCropLoad(remote?: LayerSource | null, user?: LayerSource | null): LoadResult {
+  const builtinSource: LayerSource = { label: '内置 data/crops.json', data: builtinData as CropDataFile }
+  const sameAsBuiltin = remote?.data != null && JSON.stringify(remote.data) === JSON.stringify(builtinData)
+  return loadCropData({
+    builtin: builtinSource,
+    remote: remote && !sameAsBuiltin ? remote : null,
+    user: user ?? null,
+  })
+}
+
+const crops: LoadResult = buildCropLoad()
 
 /** 初始尺寸。真实尺寸由容器测量后在 mounted 时 resize 过来 */
 const INIT_COLS = 12

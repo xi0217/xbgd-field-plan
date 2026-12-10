@@ -21,6 +21,11 @@ const api = {
     recent: () => ipcRenderer.invoke('layout:recent'),
     clearRecent: () => ipcRenderer.invoke('layout:clearRecent'),
   },
+  /** 外置作物数据：只开放「读两层」与「打开用户文件」两件事，不给任意路径读写 */
+  crops: {
+    open: () => ipcRenderer.invoke('crops:open'),
+    reveal: () => ipcRenderer.invoke('crops:reveal'),
+  },
   window: {
     /** M6-4 切换置顶，返回切换后的状态 */
     toggleTop: () => ipcRenderer.invoke('window:toggleTop'),

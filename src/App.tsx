@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { gridSpec } from '@core/gridSpec'
 import { useCanvas } from '@state/canvasStore'
 import { hydrateFromDisk, startAutosave } from '@state/persist'
+import { loadCropOverrides } from '@state/docIO'
 import { CanvasBoard } from '@components/CanvasBoard'
 import { SidePanel } from '@components/SidePanel'
 import { ScorePanel } from '@components/ScorePanel'
@@ -75,6 +76,12 @@ export default function App() {
     }
     void boot()
   }, [area.w, area.h])
+
+  /* 外置作物数据：启动时合并程序目录 / 用户目录的 crops.json。
+     不阻塞画布恢复，读回来写进 store，调色板与自动布局等订阅 crops 的地方自动刷新。 */
+  useEffect(() => {
+    void loadCropOverrides()
+  }, [])
 
   /* 尺寸定下来才重排：area 还是 0 时不算，避免先排成 6×4 再跳到 20×13 */
   useEffect(() => {

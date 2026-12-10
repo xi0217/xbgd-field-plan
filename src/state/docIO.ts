@@ -6,11 +6,13 @@
  * 所以自动保存的 layout.json 也能被「打开」直接读回来，不需要第二套解析器。
  * --------------------------------------------------------------------------*/
 
-import { useCanvas } from './canvasStore'
+import { buildCropLoad, useCanvas } from './canvasStore'
 import { buildSnapshot, isLayoutFile, sanitizeWeights } from './persist'
 import { resizeScene } from '@core/reshape'
 import { dropLegacyStampZones } from '@core/zones'
-import type { RecentEntry } from '../env'
+import { paletteOf, type LayerSource } from '@core/cropsLoader'
+import type { CropDataFile } from '@core/types'
+import type { CropFilesResult, CropLayerDto, RecentEntry } from '../env'
 
 export interface DocResult {
   ok: boolean
@@ -135,5 +137,80 @@ export async function alwaysOnTop(): Promise<boolean> {
     return await a.window.topState()
   } catch {
     return false
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 外置作物数据（方案 11.5 的渲染侧）
+ *
+ * main 只给字节，这里负责：坏层不进合并 → 三层按 id 合并 → 写回 store。
+ * 启动自动跑一次，文件菜单也能手动重跑，所以玩家改完 json 连重启都不必。
+ * --------------------------------------------------------------------------*/
+
+/** 一层 IPC 结果 → 加载器输入。坏层直接跳过（错误单独提示，不重复进 report） */
+function cropLayerOf(dto: CropLayerDto | null): LayerSource | null {
+  if (!dto || dto.error || dto.data == null) return null
+  return { label: dto.label, data: dto.data as CropDataFile }
+}
+
+/** 上次提示内容，避免 HMR / 重复载入时反复弹同一句 */
+let lastCropNotice = ''
+
+export async function loadCropOverrides(opts: { quiet?: boolean } = {}): Promise<DocResult> {
+  const a = api()
+  if (!a?.crops?.open) return { ok: false, message: '当前环境不支持外置作物数据' }
+
+  let r: CropFilesResult
+  try {
+    r = await a.crops.open()
+  } catch (err) {
+    return { ok: false, message: `作物数据读取失败：${(err as Error).message}` }
+  }
+
+  const result = buildCropLoad(cropLayerOf(r.app), cropLayerOf(r.user))
+  const st = useCanvas.getState()
+  /* 画笔可能正指向被墓碑删掉的作物，换回第一个可用品种，免得点下去没反应 */
+  const paintCrop = result.byId.has(st.paintCrop)
+    ? st.paintCrop
+    : (paletteOf(result, 'crop')[0]?.id ?? st.paintCrop)
+  useCanvas.setState({ crops: result, paintCrop })
+
+  const errors = [r.app?.error, r.user?.error].filter((x): x is string => !!x)
+  const warnings = result.report.warnings
+  const rep = result.report
+  const parts: string[] = []
+  if (rep.added.length) parts.push(`新增 ${rep.added.length} 种`)
+  if (rep.overridden.length) parts.push(`覆盖 ${rep.overridden.length} 种`)
+  if (rep.removed.length) parts.push(`删除 ${rep.removed.length} 种`)
+
+  const head = errors.length
+    ? `作物数据有问题，已用内置数据继续：${errors[0] ?? ''}`
+    : warnings.length
+      ? `作物数据提示：${warnings[0] ?? ''}`
+      : ''
+  const tail = parts.length ? `已加载自定义作物：${parts.join(' · ')}` : ''
+  const message =
+    [head, tail].filter(Boolean).join('；') ||
+    (r.created ? `已生成自定义作物模板：${r.userPath}（改完重启或点「重新载入」生效）` : '')
+
+  /* quiet 供文件菜单用：菜单自己会把结果弹出来，别弹两遍 */
+  if (!opts.quiet && message && message !== lastCropNotice) {
+    lastCropNotice = message
+    useCanvas.getState().showToast(message, head ? 'warn' : 'info')
+  }
+  return { ok: true, message }
+}
+
+/** 用系统默认编辑器打开用户目录下的作物补丁文件 */
+export async function revealCropData(): Promise<DocResult> {
+  const a = api()
+  if (!a?.crops?.reveal) return { ok: false, message: '当前环境不支持打开作物数据文件' }
+  try {
+    const r = await a.crops.reveal()
+    return r.ok
+      ? { ok: true, message: '已打开作物数据文件，保存后点「重新载入作物数据」生效' }
+      : { ok: false, message: `打开失败：${r.reason ?? '未知错误'}` }
+  } catch (err) {
+    return { ok: false, message: `打开失败：${(err as Error).message}` }
   }
 }

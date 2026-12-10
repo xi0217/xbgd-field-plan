@@ -10,8 +10,10 @@ import { LayoutPanel } from './LayoutPanel'
 import {
   alwaysOnTop,
   clearRecentDocuments,
+  loadCropOverrides,
   openDocument,
   recentDocuments,
+  revealCropData,
   saveDocument,
   toggleAlwaysOnTop,
 } from '@state/docIO'
@@ -164,6 +166,29 @@ export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
               }}
             >
               打开布局…
+            </button>
+            <div className="my-1 border-t border-line" />
+            <button
+              className={menuBtn}
+              title="打开 %APPDATA%\XbgdFieldPlan\data\crops.json，新增 / 覆盖作物；内置作物不必复制进来"
+              onClick={async () => {
+                const r = await revealCropData()
+                showToast(r.message, r.ok ? 'info' : 'warn')
+                setFileOpen(false)
+              }}
+            >
+              编辑作物数据（外置 JSON）…
+            </button>
+            <button
+              className={menuBtn}
+              title="改完 crops.json 不必重启，点这里立刻合并；重启也会自动加载"
+              onClick={async () => {
+                const r = await loadCropOverrides({ quiet: true })
+                showToast(r.message || '作物数据已重新载入（无变化）', r.ok ? 'info' : 'warn')
+                setFileOpen(false)
+              }}
+            >
+              重新载入作物数据
             </button>
             <div className="mt-1 border-t border-line px-2 pt-1.5 text-[9.5px] text-sub-2">
               最近打开（最多 10 条）
