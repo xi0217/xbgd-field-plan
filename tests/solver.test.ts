@@ -97,7 +97,7 @@ describe('奇异求解器（原型基准）', () => {
 
 describe('M5-6 丰硕求解器（目标函数反向）', () => {
   it('丰硕收敛到全同品种密植：平均同类高于奇异，无硬门槛罚分', () => {
-    const big = solve({ n: 55, k: 3, kp: 0, goal: 'money', steps: 12000 })
+    const big = solve({ n: 55, k: 3, kp: 0, goal: 'xp', steps: 12000 })
     const odd = solve({ n: 55, k: 3, kp: 0, goal: 'catalog', steps: 12000 })
     expect(big.engine).toBe('abundant')
     expect(big.avgSame).toBeGreaterThan(odd.avgSame)
@@ -108,13 +108,11 @@ describe('M5-6 丰硕求解器（目标函数反向）', () => {
     expect(big.used).toBe(big.targetCount)
   }, 20000)
 
-  it('刷钱与刷经验走同一引擎但目标权重不同', () => {
-    const money = GOAL_MODES.find((g) => g.id === 'money')
+  it('重复的「刷钱」已合并，丰硕只剩一档 abundant 引擎', () => {
+    expect(GOAL_MODES.filter((g) => g.engine === 'abundant')).toHaveLength(1)
     const xp = GOAL_MODES.find((g) => g.id === 'xp')
-    expect(money?.engine).toBe('abundant')
-    expect(xp?.engine).toBe('abundant')
-    expect(money?.targetWeight).not.toBe(xp?.targetWeight)
-    expect(money?.proxy).toContain('价格字段已删')
+    expect(xp?.label).toBe('丰硕')
+    expect(xp?.proxy).toContain('生长天数')
   })
 })
 
@@ -160,7 +158,6 @@ describe('M5-5 果王确定性构造', () => {
   it('minCellsForGoal：果王 6、其余模式 9', () => {
     expect(minCellsForGoal('king')).toBe(6)
     expect(minCellsForGoal('catalog')).toBe(9)
-    expect(minCellsForGoal('money')).toBe(9)
     expect(minCellsForGoal('xp')).toBe(9)
   })
 
@@ -200,10 +197,10 @@ describe('M5-5 果王确定性构造', () => {
 })
 
 describe('M5-7 目标模式', () => {
-  it('四个模式都有标签与代理指标说明，且引擎各不相同', () => {
-    expect(GOAL_MODES).toHaveLength(4)
+  it('三档对应三种变异目标：果王 / 奇异 / 丰硕，引擎各不相同', () => {
+    expect(GOAL_MODES).toHaveLength(3)
+    expect(GOAL_MODES.map((g) => g.label)).toEqual(['果王', '奇异', '丰硕'])
     for (const g of GOAL_MODES) {
-      expect(g.label.length).toBeGreaterThan(0)
       expect(g.proxy.length).toBeGreaterThan(10)
     }
     expect(new Set(GOAL_MODES.map((g) => g.engine)).size).toBe(3)

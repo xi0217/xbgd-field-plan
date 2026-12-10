@@ -18,8 +18,8 @@
 /** 三种求解引擎。king 走确定性构造，不走退火（见方案 5.10）。 */
 export type EngineKind = 'odd' | 'abundant' | 'king'
 
-/** M5-7 目标模式。四种对应的优化目标各不相同，见 GOAL_MODES 的 proxy 说明。 */
-export type GoalMode = 'king' | 'catalog' | 'money' | 'xp'
+/** M5-7 目标模式。三种对应三种变异目标，见 GOAL_MODES 的 proxy 说明。 */
+export type GoalMode = 'king' | 'catalog' | 'xp'
 
 /** 果王布局里一株的形态标记。与 types.ts 的 Quality 同义，这里保持求解器零依赖。 */
 export type SolverQuality = 'normal' | 'big' | 'odd'
@@ -30,60 +30,50 @@ export interface GoalMeta {
   engine: EngineKind
   /** 同类惩罚默认值（%）。king / abundant 不用，保留字段方便配置层统一处理 */
   kp: number
-  /** 异类种类软奖励。刷图鉴调高，让算法多铺几种陪种 */
+  /** 异类种类软奖励。奇异模式调高，让算法多铺几种陪种 */
   typeWeight: number
-  /** 目标株权重倍数。刷钱/刷经验用 crops.json 的真实字段做代理，不是官方价格 */
+  /** 目标株权重倍数。丰硕模式用 crops.json 的真实字段做代理，不是官方价格 */
   targetWeight: number
   /** 这一模式到底在优化什么。**必须能直白地告诉玩家**，不能拿假概率糊弄 */
   proxy: string
 }
 
 /**
- * M5-7 目标模式表。
+ * M5-7 目标模式表：三档直接对应三种变异目标，名字就是玩家要种出来的东西。
  *
- * 价格字段已在决策记录里删掉（Q：「关于价格方面的字段删除」），所以「刷钱」「刷经验」
- * 不能再靠单价/经验值算分。这里用两个**可观测的代理指标**替代，并在 UI 上标注
- * 「估算值 · 非官方数据」——宁可少算，也不编一个 38% 的假收益。
- *   · 刷钱：单位面积目标株数 × 可收茬数（harvests）
- *   · 刷经验：目标株数 × 生长天数（matureDays，代表浇水/照看次数）
- * 两者都走丰硕引擎（同类越多越好），但目标株权重不同，因此最优解确实不同。
+ * 原先的「刷钱 / 刷经验」两档都走丰硕引擎，一日熟作物下 harvests 与 matureDays
+ * 同为 1，最优解完全一样，属于重复功能，已合并为一档「丰硕」。
+ * 价格字段早已删除（Q：「关于价格方面的字段删除」），官方也没公布经验值，
+ * 所以丰硕只用**可观测的代理指标**：目标株数 × 生长天数（照看次数），
+ * 并在 UI 常驻「估算值 · 非官方数据」——宁可少算，也不编一个 38% 的假收益。
  */
 export const GOAL_MODES: readonly GoalMeta[] = [
   {
     id: 'king',
-    label: '刷果王',
+    label: '果王',
     engine: 'king',
     kp: 6,
     typeWeight: 40,
     targetWeight: 1,
-    proxy: '并行 2×2 果王窗口数最大化。这是结构收益，不是出货概率。',
+    proxy: '果王：并行 2×2 果王窗口数最大化。这是结构收益，不是出货概率。',
   },
   {
     id: 'catalog',
-    label: '刷图鉴',
+    label: '奇异',
     engine: 'odd',
     kp: 6,
     typeWeight: 40,
     targetWeight: 1,
-    proxy: '奇异引擎：异类种类越多概率越高（软奖励 40/种），密植 + 零星陪种出不同变异。',
-  },
-  {
-    id: 'money',
-    label: '刷钱',
-    engine: 'abundant',
-    kp: 0,
-    typeWeight: 0,
-    targetWeight: 3,
-    proxy: '按「单位面积目标株数 × 可收茬数」代理。作物价格字段已删，不能算真实收益。',
+    proxy: '奇异：异类种类越多概率越高（软奖励 40/种），密植 + 零星陪种出不同变异。',
   },
   {
     id: 'xp',
-    label: '刷经验',
+    label: '丰硕',
     engine: 'abundant',
     kp: 0,
     typeWeight: 0,
     targetWeight: 2,
-    proxy: '按「目标株数 × 生长天数」代理（照看次数）。官方未公布经验值，仅作相对比较。',
+    proxy: '丰硕：全同品种密植，按「目标株数 × 生长天数」代理照看次数。官方未公布概率与经验值，仅作相对比较。',
   },
 ]
 
@@ -398,7 +388,7 @@ function anneal(
 
 function solveAnnealed(cfg: SolverConfig, engine: 'odd' | 'abundant'): SolverResult {
   const t0 = now()
-  const goal = cfg.goal ?? (engine === 'odd' ? 'catalog' : 'money')
+  const goal = cfg.goal ?? (engine === 'odd' ? 'catalog' : 'xp')
   const meta = GOAL_BY_ID[goal]!
   const n = Math.max(9, Math.min(200, Math.floor(cfg.n)))
   /* 丰硕引擎里「陪种槽」被当作空地用，所以最少也要有 1 个非目标值可切换 */

@@ -66,14 +66,9 @@ export function LayoutPanel({ onClose, spec }: Props) {
 
   const makeResult = (): SolverResult => {
     const def = crops.byId.get(target)
-    /* M5-7 代理指标：刷钱按可收茬数、刷经验按生长天数，都取真实数据字段。
-       一日熟作物两项都是 1，此时两种模式确实分不出差别——不硬凑。 */
-    const multiplier =
-      meta.engine === 'abundant'
-        ? layout.goal === 'money'
-          ? Math.max(1, def?.harvests ?? 1)
-          : Math.max(1, def?.matureDays ?? 1)
-        : undefined
+    /* 丰硕：用真实字段「生长天数」做照看次数代理。原先刷钱按可收茬数另开一档，
+       两者在绝大多数作物上结果相同，已合并，不硬凑差别。 */
+    const multiplier = meta.engine === 'abundant' ? Math.max(1, def?.matureDays ?? 1) : undefined
     return solve({
       n: layout.n,
       k: Math.max(1, layout.mates.length),
