@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { gridSpec } from '@core/gridSpec'
 import { useCanvas } from '@state/canvasStore'
+import { hydrateFromDisk, startAutosave } from '@state/persist'
 import { CanvasBoard } from '@components/CanvasBoard'
 import { SidePanel } from '@components/SidePanel'
+import { ScorePanel } from '@components/ScorePanel'
 import { StatusBar, TopBar } from '@components/TopBar'
 import { ToastHost } from '@components/ToastHost'
 
@@ -50,6 +52,29 @@ export default function App() {
   }, [])
 
   const spec = useMemo(() => gridSpec(area.w, area.h), [area.w, area.h])
+
+  /* 启动恢复：**必须等 area 定下来**。
+     早于第一次 resize 恢复的话，存的是 12×9 初始尺寸，随后 resize 会再裁一次 ——
+     两次裁剪叠在一起，大画布右下的内容会被吃掉。 */
+  useEffect(() => {
+    if (area.w === 0 || area.h === 0) return
+
+    const boot = async () => {
+      /* 已经恢复过就只补一次 autosave 订阅：热更新会重跑 effect，
+         这里若不幂等，会叠出两份 autosave（persist 内部也会挡一层） */
+      if (useCanvas.getState().hydrated) {
+        startAutosave()
+        return
+      }
+      const r = await hydrateFromDisk().catch(() => 'unavailable' as const)
+      const st = useCanvas.getState()
+      if (r === 'restored') st.showToast('已恢复上次的画布', 'info')
+      else if (r === 'invalid') st.showToast('存档结构无法识别，已按空画布打开', 'warn')
+      /* 自动存盘只能在恢复之后开：否则启动瞬间的空画布会覆盖存档 */
+      startAutosave()
+    }
+    void boot()
+  }, [area.w, area.h])
 
   /* 尺寸定下来才重排：area 还是 0 时不算，避免先排成 6×4 再跳到 20×13 */
   useEffect(() => {
@@ -108,6 +133,7 @@ export default function App() {
         st.setMarquee(null)
         st.setDropPreview(null)
         st.setSelectedZone(null)
+        st.clearFocus()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -132,6 +158,7 @@ export default function App() {
           <CanvasBoard spec={spec} areaRef={wrapRef} />
           <StatusBar hint={hint} />
         </main>
+        <ScorePanel />
       </div>
       <ToastHost />
     </div>

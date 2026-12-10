@@ -28,6 +28,19 @@ export function cultivatedCount(scene: Scene): number {
   return n
 }
 
+/**
+ * 三级状态。界面用它决定进度条颜色与文案（M4-6），
+ * **不在组件里再算一遍阈值** —— 否则「条是黄的、文字是绿的」这种事故迟早出现。
+ *
+ *   ok    < 80%   还能继续铺
+ *   near  80–100% 快满了，提示「还剩 N 格」
+ *   over  > 100%  超了，提示「超 N 格」
+ */
+export type BudgetLevel = 'ok' | 'near' | 'over'
+
+/** 「接近」的门槛。80% 是经验值：90 格的上限里剩不到 18 格时确实该提醒了 */
+export const BUDGET_NEAR_RATIO = 0.8
+
 export interface BudgetReport {
   limit: number
   planted: number
@@ -35,6 +48,16 @@ export interface BudgetReport {
   /** 剩余可用格数，可为负（超了） */
   remaining: number
   exceeded: boolean
+  level: BudgetLevel
+  /** 已用比例（0–1，可超过 1）。进度条宽度直接用它，不在组件里除 */
+  ratio: number
+}
+
+/** 三级判定。抽出来是为了让预算条与违规列表读同一个结论。 */
+export function budgetLevel(planted: number, limit: number): BudgetLevel {
+  if (planted > limit) return 'over'
+  if (limit > 0 && planted >= limit * BUDGET_NEAR_RATIO) return 'near'
+  return 'ok'
 }
 
 /** 只读 `scenes.crop`。花田传进来也不算——这是刻意的，避免以后误用。 */
@@ -47,6 +70,8 @@ export function budgetReport(project: Project): BudgetReport {
     cultivated,
     remaining: project.budget - planted,
     exceeded: planted > project.budget,
+    level: budgetLevel(planted, project.budget),
+    ratio: project.budget > 0 ? planted / project.budget : 0,
   }
 }
 

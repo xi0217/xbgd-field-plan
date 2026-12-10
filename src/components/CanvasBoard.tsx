@@ -14,8 +14,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OX, OY, PITCH, type GridSpec } from '@core/gridSpec'
 import { clampPoint, rectOf, type Point, type Rect } from '@core/selection'
 import { paletteOf } from '@core/cropsLoader'
+import { auditScene } from '@core/audit'
+import { explainCell, type CellExplanation } from '@core/explain'
+import { SCORE_DISCLAIMER, SCORE_DISCLAIMER_LONG } from '@core/weights'
 import { useCanvas } from '@state/canvasStore'
-import { CellLayer, MarqueeBox, ZoneLayer } from './CanvasLayers'
+import { CellLayer, MarqueeBox, OverlayLayer, ZoneLayer } from './CanvasLayers'
 
 interface Props {
   spec: GridSpec
@@ -29,7 +32,14 @@ export function CanvasBoard({ spec, areaRef }: Props) {
   const innerRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ mode: DragMode; start: Point; lastKey: string; panStart: Point; panOrigin: Point } | null>(null)
 
+  const project = useCanvas((s) => s.project)
   const scene = useCanvas((s) => s.project.scenes[s.sceneId])
+  const sceneId = useCanvas((s) => s.sceneId)
+  const weights = useCanvas((s) => s.project.weights)
+  const directPick = useCanvas((s) => s.directPick)
+  const variantHighlight = useCanvas((s) => s.variantHighlight)
+  const focus = useCanvas((s) => s.focus)
+  const cropsData = useCanvas((s) => s.crops)
   const cropsById = useCanvas((s) => s.crops.byId)
   const tool = useCanvas((s) => s.tool)
   const zoom = useCanvas((s) => s.zoom)
@@ -51,6 +61,27 @@ export function CanvasBoard({ spec, areaRef }: Props) {
   const setPan = useCanvas((s) => s.setPan)
 
   const [fillOpen, setFillOpen] = useState(false)
+  /** 悬停格 + tooltip 位置。同一格内移动不更新位置，避免每帧 setState */
+  const [hover, setHover] = useState<{ x: number; y: number; left: number; top: number } | null>(null)
+
+  const knownCrops = useMemo(() => new Set(cropsById.keys()), [cropsById])
+
+  /* 与右栏面板共用同一个 auditScene：同输入同输出，不会出现「面板说 3 个窗口、画布 higlight 4 个」 */
+  const audit = useMemo(
+    () =>
+      auditScene(project, sceneId, {
+        weights,
+        knownCrops,
+        directPickCells: new Set(directPick),
+      }),
+    [project, sceneId, weights, knownCrops, directPick],
+  )
+
+  /* tooltip 的数据按悬停格现算，只有一格，没必要进 audit */
+  const explanation = useMemo(
+    () => (hover ? explainCell(scene, hover.x, hover.y, { weights }) : null),
+    [hover, scene, weights],
+  )
 
   const pointFromEvent = useCallback(
     (clientX: number, clientY: number): Point => {
@@ -128,7 +159,23 @@ export function CanvasBoard({ spec, areaRef }: Props) {
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current
-    if (!d || !d.mode) return
+
+    /* 没在拖动时才跟踪悬停：拖动时指针一直在跨格，弹 tooltip 只会碍事 */
+    if (!d || !d.mode) {
+      const p = pointFromEvent(e.clientX, e.clientY)
+      if (!hover || hover.x !== p.x || hover.y !== p.y) {
+        const box = areaRef.current?.getBoundingClientRect()
+        if (box) {
+          const mx = e.clientX - box.left
+          const my = e.clientY - box.top
+          /* 靠右/靠下时翻到另一侧，否则 tooltip 会被画布边界裁掉 */
+          const left = mx + 16 + 214 > box.width ? Math.max(4, mx - 230) : mx + 16
+          const top = my + 18 + 150 > box.height ? Math.max(4, my - 158) : my + 18
+          setHover({ x: p.x, y: p.y, left, top })
+        }
+      }
+      return
+    }
 
     if (d.mode === 'pan') {
       setPan({ x: d.panOrigin.x + (e.clientX - d.panStart.x), y: d.panOrigin.y + (e.clientY - d.panStart.y) })
@@ -202,6 +249,7 @@ export function CanvasBoard({ spec, areaRef }: Props) {
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onPointerLeave={() => setHover(null)}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div
@@ -217,6 +265,15 @@ export function CanvasBoard({ spec, areaRef }: Props) {
       >
         <CellLayer scene={scene} cropsById={cropsById} selection={tool === 'select' ? selection : null} />
         <ZoneLayer zones={scene.zones} selectedId={selectedZoneId} onSelect={setSelectedZone} interactive={tool === 'mark'} />
+        <OverlayLayer
+          scene={scene}
+          hover={hover ? { x: hover.x, y: hover.y } : null}
+          kingWindows={audit.score.kingWindows}
+          conflicts={audit.conflicts}
+          channelIssues={audit.channelIssues.map((c) => ({ a: c.a, b: c.b, level: c.result.level === 'error' ? 'error' : 'warn' }))}
+          variantCells={variantHighlight ? audit.variants.all : []}
+          focus={focus}
+        />
 
         {marqueeRect && <MarqueeBox rect={marqueeRect} bad={dragBad} />}
         {dropPreview && <MarqueeBox rect={dropPreview} bad={false} />}
@@ -225,6 +282,18 @@ export function CanvasBoard({ spec, areaRef }: Props) {
           <SelectionBar rect={selection} fillOpen={fillOpen} setFillOpen={setFillOpen} />
         )}
       </div>
+
+      {hover && explanation && (
+        <HoverTip
+          info={explanation}
+          name={(() => {
+            const c = scene.cells[hover.y * scene.cols + hover.x]
+            return c?.kind === 'planted' ? (cropsData.byId.get(c.crop)?.name ?? c.crop) : null
+          })()}
+          left={hover.left}
+          top={hover.top}
+        />
+      )}
 
       {/* 左下角提示：缩放比例与当前位置，缩放后立刻能确认自己在哪 */}
       <div className="pointer-events-none absolute bottom-2 left-3 text-[10px] text-sub-2">
@@ -356,6 +425,80 @@ function SelectionBar({ rect, fillOpen, setFillOpen }: {
         <div className="mt-1 rounded border border-line bg-panel p-1.5 text-[10px] text-sub-2">
           选区里还有作物，只补空；不需要选品种
           <button className="ml-2 text-green" onClick={() => { setFillOpen(false); showToast('点「补空」直接填满空格', 'info') }}>知道了</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ----------------------------------------------------------------------------
+ * HoverTip — 悬停格的「为什么是这个数」（M4-2）
+ *
+ * 面板给的是整片田的平均值，玩家真正要改的往往是一两格。
+ * 这个卡片回答三件事：这格现在多少、周围是什么、该往哪调。
+ * 数字与面板同源（score.ts），这里只负责把 explain.ts 的结果排好。
+ * --------------------------------------------------------------------------*/
+function HoverTip({ info, name, left, top }: {
+  info: CellExplanation
+  name: string | null
+  left: number
+  top: number
+}) {
+  const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`
+  const badge =
+    info.verdict === 'good'
+      ? { text: '达标', cls: 'bg-green-soft text-green' }
+      : info.verdict === 'fair'
+        ? { text: '一般', cls: 'bg-amber-soft text-amber' }
+        : info.verdict === 'poor'
+          ? { text: '偏低', cls: 'bg-red-soft text-red' }
+          : { text: '无作物', cls: 'bg-line text-sub' }
+
+  return (
+    <div
+      data-hovertip
+      className="pointer-events-none absolute z-30 w-[214px] rounded-md border border-line bg-panel/97 p-2 shadow-md"
+      style={{ left, top }}
+    >
+      <div className="flex items-baseline justify-between gap-1">
+        <span className="truncate text-[11px] font-medium">{name ?? (info.kind === 'pit' ? '坑位' : '空地')}</span>
+        <span className={`shrink-0 rounded-full px-1.5 py-[1px] text-[9px] ${badge.cls}`}>{badge.text}</span>
+      </div>
+      <div className="text-[9px] text-sub-2">
+        ({info.x},{info.y})
+        {info.kind === 'planted' && ` · 邻居 ${info.neighborSlots} 位 · 同类 ${info.sameCount} · 异种 ${info.diffKinds.length}`}
+      </div>
+
+      {info.kind === 'planted' && (
+        <div className="mt-1 grid grid-cols-2 gap-1">
+          <div className="rounded border border-line bg-bg/50 px-1 py-0.5">
+            <div className="text-[8.5px] text-sub-2">丰硕</div>
+            <div className="text-[12px] font-medium text-[#96700f]">{pct(info.pBig)}</div>
+          </div>
+          <div className="rounded border border-line bg-bg/50 px-1 py-0.5">
+            <div className="text-[8.5px] text-sub-2">奇异</div>
+            <div className="text-[12px] font-medium text-purple">{pct(info.pOdd)}</div>
+          </div>
+        </div>
+      )}
+
+      <ul className="mt-1 space-y-0.5">
+        {info.reasons.slice(0, 4).map((r, k) => (
+          <li
+            key={k}
+            className={`flex gap-1 text-[9.5px] leading-snug ${
+              r.tone === 'boost' ? 'text-green' : r.tone === 'drag' ? 'text-red' : 'text-sub'
+            }`}
+          >
+            <span className="shrink-0">{r.tone === 'boost' ? '↑' : r.tone === 'drag' ? '↓' : '·'}</span>
+            <span className="flex-1">{r.text}</span>
+          </li>
+        ))}
+      </ul>
+
+      {info.kind === 'planted' && (
+        <div className="mt-1 border-t border-line pt-0.5 text-[8.5px] text-sub-2" title={SCORE_DISCLAIMER_LONG}>
+          {SCORE_DISCLAIMER}
         </div>
       )}
     </div>

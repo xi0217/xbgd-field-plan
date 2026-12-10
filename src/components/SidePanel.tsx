@@ -22,7 +22,6 @@ const TOOLS: Array<{ id: Tool; label: string; key: string; hint: string }> = [
 export function SidePanel() {
   const sceneId = useCanvas((s) => s.sceneId)
   const scene = useCanvas((s) => s.project.scenes[s.sceneId])
-  const project = useCanvas((s) => s.project)
   const tool = useCanvas((s) => s.tool)
   const paintCrop = useCanvas((s) => s.paintCrop)
   const markQ = useCanvas((s) => s.markQ)
@@ -32,7 +31,6 @@ export function SidePanel() {
   const setTool = useCanvas((s) => s.setTool)
   const setPaintCrop = useCanvas((s) => s.setPaintCrop)
   const setMarkQ = useCanvas((s) => s.setMarkQ)
-  const setBudget = useCanvas((s) => s.setBudget)
   const renameZone = useCanvas((s) => s.renameZone)
   const removeZone = useCanvas((s) => s.removeZone)
   const setSelectedZone = useCanvas((s) => s.setSelectedZone)
@@ -64,14 +62,6 @@ export function SidePanel() {
     return { map, plants }
   }, [scene.cells])
 
-  /* 预算只跟作物田走，花田不占耕地 */
-  const used = useMemo(() => {
-    let n = 0
-    for (const c of project.scenes.crop.cells) if (c.kind === 'planted') n++
-    return n
-  }, [project.scenes.crop.cells])
-
-  const over = used - project.budget
   const selectedZone = scene.zones.find((z) => z.id === selectedZoneId) ?? null
   const activeDef = cropsData.byId.get(paintCrop)
 
@@ -215,37 +205,6 @@ export function SidePanel() {
                 ))}
               </div>
             )}
-          </div>
-        )}
-
-        {/* ---------------- 耕地预算（只在作物田显示） ---------------- */}
-        {sceneId === 'crop' && (
-          <div className={`rounded-md border p-2 ${over > 0 ? 'border-amber bg-amber-soft' : 'border-line bg-bg/40'}`}>
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10.5px] font-medium text-sub">耕地占用</span>
-              <span className={`text-[11px] font-medium ${over > 0 ? 'text-amber' : 'text-green'}`}>
-                {used} / {project.budget}
-              </span>
-            </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
-              <div
-                className={`h-full rounded-full ${over > 0 ? 'bg-amber' : 'bg-green'}`}
-                style={{ width: `${Math.min(100, (used / Math.max(1, project.budget)) * 100)}%` }}
-              />
-            </div>
-            <div className="mt-1.5 flex items-center gap-1 text-[9.5px] text-sub-2">
-              <span>上限</span>
-              <input
-                type="number"
-                min={1}
-                max={200}
-                value={project.budget}
-                onChange={(e) => setBudget(Number(e.target.value))}
-                className="w-14 rounded border border-line bg-panel px-1 py-0.5 text-[10px] outline-none focus:border-green-line"
-              />
-              <span>格</span>
-              {over > 0 && <span className="ml-auto text-amber">超 {over} 格</span>}
-            </div>
           </div>
         )}
 

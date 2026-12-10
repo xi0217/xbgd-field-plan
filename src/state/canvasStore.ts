@@ -23,7 +23,8 @@ import { checkDrop, moveRect, rectOf, selectionInfo, zonesAfterMove, type Rect, 
 import { reshapeNotice, resizeScene } from '@core/reshape'
 import { cloneScene, PLAN_LIMIT, readPlans, writePlans, type SavedPlan } from './plans'
 import { plantedCount } from '@core/budget'
-import { DEFAULT_WEIGHTS } from '@core/weights'
+import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/weights'
+import { findVariants } from '@core/variant'
 import type { Cell, CropId, CropDataFile, Project, Quality, Scene, SceneId } from '@core/types'
 
 enablePatches()
@@ -104,6 +105,22 @@ export interface CanvasState {
   crops: LoadResult
   /** 方案库。启动时从 localStorage 读，M6 换成走 IPC 的文件存储 */
   plans: SavedPlan[]
+  /** 违规定位：cells 要闪烁，at 让同一组格子再次点击时动画能重播 */
+  focus: { cells: number[]; at: number } | null
+  /** 是否高亮全部变异株（M4-11 的「筛选变异株」） */
+  variantHighlight: boolean
+  /** 被模拟成「直接采摘」的格索引，交给 validateScene 报「属性作废」 */
+  directPick: number[]
+  /**
+   * 是否已完成「从磁盘恢复」这一步。
+   *
+   * 为什么放进 store 而不是模块变量：自动存盘必须等恢复之后才开门，
+   * 否则启动瞬间的「空画布 + 窗口尺寸」会覆盖玩家的存档。而开发期改一行
+   * persist.ts 就会让模块变量重置 —— 门闩若在模块里，热更新后存盘会静默失效
+   * （2026-12-10 实测踩到：改了代码，之后所有编辑都没落盘）。
+   * 放进 store，HMR 不动它，生产环境也只认这一个真相。
+   */
+  hydrated: boolean
 
   /* ---- 派生读取 ---- */
   current: () => Scene
@@ -142,6 +159,14 @@ export interface CanvasState {
   savePlan: (name: string) => boolean
   loadPlan: (id: string) => void
   deletePlan: (id: string) => void
+
+  focusCells: (cells: number[]) => void
+  clearFocus: () => void
+  toggleVariantHighlight: () => void
+  simulateDirectPick: () => void
+  clearDirectPick: () => void
+  setWeight: (key: keyof ProbabilityWeights, value: number) => void
+  resetWeights: () => void
 
   undo: () => void
   redo: () => void
@@ -218,6 +243,10 @@ export const useCanvas = create<CanvasState>()((set, get) => {
     redoStack: [],
     crops,
     plans: readPlans(),
+    focus: null,
+    variantHighlight: false,
+    directPick: [],
+    hydrated: false,
 
     current: () => get().project.scenes[get().sceneId],
     palette: () => paletteOf(get().crops, get().sceneId === 'flower' ? 'flower' : 'crop'),
@@ -495,6 +524,65 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       })
     },
 
+    focusCells: (cells) => {
+      if (cells.length === 0) return
+      set({ focus: { cells: [...cells], at: Date.now() } })
+    },
+
+    clearFocus: () => set({ focus: null }),
+
+    toggleVariantHighlight: () => {
+      const state = get()
+      const v = findVariants(state.project.scenes[state.sceneId])
+      if (v.all.length === 0) {
+        set({ variantHighlight: false })
+        state.showToast('当前界面没有丰硕 / 奇异 / 果王——没有需要搬运的变异株', 'info')
+        return
+      }
+      const next = !state.variantHighlight
+      set({ variantHighlight: next })
+      state.showToast(
+        next
+          ? `已高亮 ${v.all.length} 株变异株${v.immature.length > 0 ? `（其中 ${v.immature.length} 株未成熟）` : ''}`
+          : '已取消变异株高亮',
+        'info',
+      )
+    },
+
+    simulateDirectPick: () => {
+      const state = get()
+      const v = findVariants(state.project.scenes[state.sceneId])
+      if (v.all.length === 0) {
+        state.showToast('没有变异株可模拟——先摆几株丰硕或奇异', 'info')
+        return
+      }
+      /* 只把「当前这一份快照」交给校验器，不改画布内容：
+         模拟的作用是立刻看到后果，不是真的把格子改坏 */
+      set({ directPick: v.all, variantHighlight: true })
+      state.showToast(`模拟直接采摘 ${v.all.length} 株变异株：按规则属性作废，须用铲子挖出再移栽`, 'warn')
+    },
+
+    clearDirectPick: () => set({ directPick: [] }),
+
+    setWeight: (key, value) => {
+      const meta = WEIGHT_META[key]
+      if (!meta || !Number.isFinite(value)) return
+      /* 越界夹取而不是丢弃：滑杆拖到边界、输入框清空再输入都会产生越界值，
+         丢弃会让玩家看到「动了没反应」，夹取至少停在合法边界上 */
+      const v = Math.min(meta.max, Math.max(meta.min, value))
+      const state = get()
+      if (state.project.weights[key] === v) return
+      const weights = { ...state.project.weights, [key]: v } as ProbabilityWeights
+      /* 权重不进撤销栈：它不是画布内容，Ctrl+Z 应该退的是布局而不是参数 */
+      set({ project: { ...state.project, weights } })
+    },
+
+    resetWeights: () => {
+      const state = get()
+      set({ project: { ...state.project, weights: { ...DEFAULT_WEIGHTS } } })
+      state.showToast('权重已恢复初值：1 个实测锚点 + 6 个推测值', 'info')
+    },
+
     savePlan: (name) => {
       const state = get()
       const trimmed = name.trim()
@@ -612,4 +700,10 @@ export const useCanvas = create<CanvasState>()((set, get) => {
 })
 
 /** 供组件用：把两点变成矩形（拖框选、拖标记都走它） */
+/* 仅开发期：允许 CDP 直接读 store 做视觉验证（造带田型的规划框、跳场景等）。
+   生产构建里 `import.meta.env.DEV` 为 false，这一整行会被摇掉，不留调试口子。 */
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  ;(window as unknown as { __xbgd?: unknown }).__xbgd = useCanvas
+}
+
 export { rectOf }
