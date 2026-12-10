@@ -7,7 +7,7 @@
  *   3. 已经种了什么（按品种计数）
  * --------------------------------------------------------------------------*/
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { paletteOf } from '@core/cropsLoader'
 import { STAMPS } from '@core/templates'
 import { useCanvas, type Tool } from '@state/canvasStore'
@@ -19,6 +19,19 @@ const TOOLS: Array<{ id: Tool; label: string; key: string; hint: string }> = [
   { id: 'select', label: '选择', key: '3', hint: '拖出矩形框选，按住框内可整块搬移' },
   { id: 'mark', label: '标记', key: '4', hint: '拖出虚线规划框，仅作标注；不参与判定' },
 ]
+
+type Palette = ReturnType<typeof paletteOf>
+
+/** 印章陪种的默认建议：同熟期优先，最多 8 种；玩家仍可自己改 */
+function suggestedMates(palette: Palette, targetId: string): string[] {
+  const days = palette.find((c) => c.id === targetId)?.matureDays ?? 0
+  return palette
+    .filter((c) => c.id !== targetId)
+    .slice()
+    .sort((a, b) => Math.abs(a.matureDays - days) - Math.abs(b.matureDays - days))
+    .slice(0, 8)
+    .map((c) => c.id)
+}
 
 export function SidePanel() {
   const sceneId = useCanvas((s) => s.sceneId)
@@ -64,23 +77,34 @@ export function SidePanel() {
 
   const activeDef = cropsData.byId.get(paintCrop)
 
-  /* 印章的陪种不另开一套配置：取当前调色板里除目标外的作物，优先同熟期，最多 8 种。
-     目标就是画笔选中的品种 —— 玩家不必先开自动布局才能盖章。 */
-  const stampMates = useMemo(() => {
-    const days = activeDef?.matureDays ?? 0
-    return palette
-      .filter((c) => c.id !== paintCrop)
-      .slice()
-      .sort((a, b) => Math.abs(a.matureDays - days) - Math.abs(b.matureDays - days))
-      .slice(0, 8)
-      .map((c) => c.id)
-  }, [palette, activeDef, paintCrop])
+  /* 印章有自己一套选择，跟画笔、自动布局配置都分开：
+     默认拿画笔品种当目标、同熟期作物当陪种，之后完全由玩家点选。 */
+  const [stampTarget, setStampTarget] = useState(paintCrop)
+  const [stampMates, setStampMates] = useState<string[]>(() => suggestedMates(palette, paintCrop))
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const stampTargetDef = cropsData.byId.get(stampTarget)
+
+  const chooseStampTarget = (id: string) => {
+    setStampTarget(id)
+    setStampMates((prev) => prev.filter((m) => m !== id))
+  }
+  const toggleStampMate = (id: string) => {
+    setStampMates((prev) => {
+      if (prev.includes(id)) return prev.filter((m) => m !== id)
+      return prev.length >= 8 ? prev : [...prev, id]
+    })
+  }
 
   const stamp = (id: 'abundant' | 'odd', into: boolean) => {
-    const rep = stampTemplate(id, paintCrop, stampMates, into && selection ? selection : null)
+    const rep = stampTemplate(id, stampTarget, stampMates, into && selection ? selection : null)
     /* 成功提示由 store 统一发；失败没有 toast，这里补一条，免得点了没反应 */
     if (!rep.ok) showToast(rep.message, 'warn')
   }
+
+  const chip = (on: boolean, disabled = false) =>
+    `rounded border px-1.5 py-0.5 text-[9.5px] transition ${
+      on ? 'border-green-line bg-green-soft text-green' : 'border-line text-sub'
+    } ${disabled ? 'cursor-not-allowed opacity-40' : ''}`
 
   return (
     <aside className="flex w-[236px] shrink-0 flex-col border-r border-line bg-panel">
@@ -213,9 +237,74 @@ export function SidePanel() {
                 铺进选区 {selection.cols}×{selection.rows}
               </button>
             )}
-            <div className="mt-1.5 text-[10px] leading-relaxed text-sub-2">
-              目标：{activeDef?.name ?? paintCrop} · 奇异田陪种自动取 {stampMates.length} 种（优先同熟期）
+            <div className="mt-1.5 flex items-center justify-between gap-1">
+              <span className="min-w-0 truncate text-[10px] text-sub-2">
+                目标：<b className="text-ink">{stampTargetDef?.name ?? stampTarget}</b> · 陪种 {stampMates.length} 种
+              </span>
+              <button
+                onClick={() => setPickerOpen((o) => !o)}
+                className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[9.5px] text-sub hover:border-line-2 hover:text-ink"
+              >
+                {pickerOpen ? '收起' : '选作物'}
+              </button>
             </div>
+            <div className="mt-0.5 text-[9.5px] leading-relaxed text-sub-2">
+              奇异田外圈按所选陪种循环；丰硕田全用目标。
+            </div>
+
+            {pickerOpen && (
+              <div className="mt-1.5 rounded border border-line bg-panel p-1.5">
+                <div className="text-[9.5px] text-sub-2">目标作物（单选）</div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {palette.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => chooseStampTarget(c.id)}
+                      className={chip(c.id === stampTarget)}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-1.5 text-[9.5px] text-sub-2">陪种作物（最多 8 种，目标自动排除）</div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {palette.map((c) => {
+                    const on = stampMates.includes(c.id)
+                    const disabled = c.id === stampTarget || (!on && stampMates.length >= 8)
+                    return (
+                      <button
+                        key={c.id}
+                        disabled={disabled}
+                        onClick={() => toggleStampMate(c.id)}
+                        className={chip(on, disabled)}
+                      >
+                        {c.name}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-1.5 flex gap-1">
+                  <button
+                    onClick={() => {
+                      setStampTarget(paintCrop)
+                      setStampMates(suggestedMates(palette, paintCrop))
+                    }}
+                    className="flex-1 rounded border border-line py-0.5 text-[9.5px] text-sub hover:border-line-2 hover:text-ink"
+                  >
+                    跟随画笔
+                  </button>
+                  <button
+                    onClick={() => setStampMates([])}
+                    className="flex-1 rounded border border-line py-0.5 text-[9.5px] text-sub hover:border-line-2 hover:text-ink"
+                  >
+                    清空陪种
+                  </button>
+                </div>
+                {stampMates.length === 0 && (
+                  <div className="mt-1 text-[9.5px] text-red">没选陪种：奇异田外圈会空着，只有中心一株</div>
+                )}
+              </div>
+            )}
             <div className="mt-1 text-[9.5px] leading-relaxed text-sub-2">
               {STAMPS.map((s) => `${s.label}：${s.hint}`).join(' ')}
             </div>
