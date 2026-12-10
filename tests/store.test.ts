@@ -228,15 +228,47 @@ describe('撤销与重做', () => {
 })
 
 describe('尺寸重排', () => {
-  it('保留左上、丢弃越界、发提示', () => {
+  /* 方案 B（只增不减 + 内容下界锁定）：窗口缩小只能缩到「装得下全部内容」为止，
+     缩到会裁作物时直接拒绝 —— 画布尺寸是数据，不是窗口的从属物。 */
+
+  it('缩到会裁掉作物时拒绝：画布保持原尺寸，一株都不丢', () => {
     st().plantAt(7, 5)
     st().resize(4, 3)
+
+    const s = st().project.scenes.crop
+    expect(s.cols).toBe(8)
+    expect(s.rows).toBe(6)
+    expect(s.cells).toHaveLength(48)
+    /* 右下角那株仍在原位——这正是这次改动的目的 */
+    expect(cellAt(7, 5)).toMatchObject({ kind: 'planted' })
+    expect(st().toast?.text ?? '').not.toContain('丢弃')
+  })
+
+  it('缩到内容边界是可以的：右下角空地裁掉，内容全留', () => {
+    st().plantAt(5, 3)
+    st().resize(6, 4)
+    const s = st().project.scenes.crop
+    expect(s.cols).toBe(6)
+    expect(s.rows).toBe(4)
+    expect(s.cells).toHaveLength(24)
+    expect(cellAt(5, 3)).toMatchObject({ kind: 'planted' })
+  })
+
+  it('内容为空时可以缩到最小 4×4（不能缩成一条缝）', () => {
+    st().resize(1, 1)
     const s = st().project.scenes.crop
     expect(s.cols).toBe(4)
-    expect(s.rows).toBe(3)
-    expect(s.cells).toHaveLength(12)
-    expect(st().toast?.kind).toBe('warn')
-    expect(st().toast?.text).toContain('丢弃')
+    expect(s.rows).toBe(4)
+  })
+
+  it('坑位与虚线规划框同样算内容，不会因为缩窗被裁掉', () => {
+    st().setTool('mark')
+    st().addZone({ x: 5, y: 4, cols: 3, rows: 2 }) /* 右下角的规划框 */
+    st().resize(4, 3)
+    const s = st().project.scenes.crop
+    expect(s.cols).toBe(8)
+    expect(s.zones).toHaveLength(1)
+    expect(s.zones[0]).toMatchObject({ x: 5, y: 4, cols: 3, rows: 2 })
   })
 
   it('放大不丢内容也不发提示', () => {
@@ -367,12 +399,14 @@ describe('方案库', () => {
     expect(cellAt(1, 1)).toEqual({ kind: 'empty' })
   })
 
-  it('载入尺寸不同的方案：按当前画布裁剪，并提示丢弃', () => {
+  it('载入尺寸不同的方案：画布扩到方案尺寸，右下角内容完整回来', () => {
     st().plantAt(7, 5)
     st().savePlan('大画布')
-    st().resize(4, 3)
+    st().resize(4, 3) /* 被内容边界挡住，画布仍是 8×6 */
     st().loadPlan(st().plans[0]!.id)
-    expect(st().project.scenes.crop.cols).toBe(4)
+    const s = st().project.scenes.crop
+    expect(s.cols).toBe(8)
+    expect(cellAt(7, 5)).toMatchObject({ kind: 'planted' })
     expect(st().toast?.text).toMatch(/已载入/)
   })
 

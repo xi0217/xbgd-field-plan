@@ -1,7 +1,8 @@
 /* ----------------------------------------------------------------------------
  * docIO.ts — M6-1 / M6-2 / M6-4 渲染侧封装
  *
- * 主进程只管「选路径、读写字节」，这里管「结构校验、按当前画布裁剪、写回 store」。
+ * 主进程只管「选路径、读写字节」，这里管「结构校验、装进 store（画布尺寸只扩不裁）、
+ * 刷新最近列表」。
  * 另存文件与 M4-10 的自动存档**格式完全一致**（buildSnapshot → LayoutFile），
  * 所以自动保存的 layout.json 也能被「打开」直接读回来，不需要第二套解析器。
  * --------------------------------------------------------------------------*/
@@ -66,9 +67,11 @@ export async function openDocument(path?: string): Promise<DocResult> {
   }
 
   const st = useCanvas.getState()
-  /* 行列由窗口决定：在小窗打开大画布必须裁，否则内容溢出到看不见的地方 */
-  const { cols, rows } = st.project.scenes.crop
+  /* 方案 B：文件自带画布尺寸一律保留，只扩不裁 —— 打开别人的大布局不会缺一角 */
+  const cur = st.project.scenes.crop
   const file = r.data
+  const cols = Math.max(cur.cols, file.project.scenes.crop.cols)
+  const rows = Math.max(cur.rows, file.project.scenes.crop.rows)
   const crop = resizeScene(file.project.scenes.crop, cols, rows)
   const flower = resizeScene(file.project.scenes.flower, cols, rows)
 
@@ -92,7 +95,8 @@ export async function openDocument(path?: string): Promise<DocResult> {
     dropPreview: null,
     hydrated: true,
   })
-  const msg = `已打开 ${r.name ?? '布局'}${crop.changed || flower.changed ? ' · 已按当前画布尺寸重排（越界部分裁剪）' : ''}`
+  const grew = cols !== cur.cols || rows !== cur.rows
+  const msg = `已打开 ${r.name ?? '布局'}${grew ? ` · 画布扩到 ${cols}×${rows} 以装下整份布局` : ''}`
   useCanvas.getState().showToast(msg)
   return { ok: true, message: msg, recent: r.recent }
 }

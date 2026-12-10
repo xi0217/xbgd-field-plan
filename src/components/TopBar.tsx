@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { FLOWER_TAB_ENABLED, isSceneSelectable } from '@core/types'
+import { gridSize } from '@core/gridSpec'
 import { useCanvas } from '@state/canvasStore'
 import { PlanPanel } from './PlanPanel'
 import { LayoutPanel } from './LayoutPanel'
@@ -19,8 +20,12 @@ import {
 } from '@state/docIO'
 import type { RecentEntry } from '../env'
 
-export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
+export function TopBar({ area }: { area: { w: number; h: number } }) {
   const sceneId = useCanvas((s) => s.sceneId)
+  /* 画布尺寸从数据读，不再由窗口算（方案 B）：窗口缩小时画布不跟着缩，
+     顶栏写的必须是真实画布大小，否则玩家会以为缩窗口把田裁掉了 */
+  const canvasCols = useCanvas((s) => s.project.scenes.crop.cols)
+  const canvasRows = useCanvas((s) => s.project.scenes.crop.rows)
   const setScene = useCanvas((s) => s.setScene)
   const undo = useCanvas((s) => s.undo)
   const redo = useCanvas((s) => s.redo)
@@ -116,7 +121,7 @@ export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
       >
         自动布局
       </button>
-      {layoutOpen && <LayoutPanel spec={spec} onClose={() => setLayoutOpen(false)} />}
+      {layoutOpen && <LayoutPanel onClose={() => setLayoutOpen(false)} />}
 
       <button
         onClick={() => setPlanOpen(!planOpen)}
@@ -260,8 +265,27 @@ export function TopBar({ spec }: { spec: { cols: number; rows: number } }) {
         >
           复位
         </button>
-        <span className="ml-2 text-sub-2">
-          {spec.cols}×{spec.rows}
+        <button
+          className="ml-0.5 rounded px-1.5 py-0.5 text-[10px] text-sub-2 hover:bg-line/40"
+          onClick={() => {
+            /* 适应窗口：画布是数据、窗口是视口，两者尺寸不必相等。
+               缩窗口之后画布可能比窗口大，一键缩放到能看全整张田，
+               免得玩家以为右下角那几列被裁掉了。只缩不放（上限 100%），
+               小画布硬撑到满屏反而糊。 */
+            if (!area.w || !area.h) return
+            const { width, height } = gridSize(canvasCols, canvasRows)
+            const availW = Math.max(1, area.w - 28)
+            const availH = Math.max(1, area.h - 28)
+            setZoom(Math.min(1, availW / width, availH / height))
+            setPan({ x: 0, y: 0 })
+            showToast(`已缩放到 ${Math.round(Math.min(1, availW / width, availH / height) * 100)}%，可看全整张画布`, 'info')
+          }}
+          title="缩放到能看全整张画布（只缩不放）"
+        >
+          适应
+        </button>
+        <span className="ml-2 text-sub-2" title="画布尺寸（由数据决定，不随窗口缩小）">
+          画布 {canvasCols}×{canvasRows}
         </span>
       </div>
     </header>

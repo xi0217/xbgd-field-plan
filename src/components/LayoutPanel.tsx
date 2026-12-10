@@ -21,7 +21,6 @@ import { cropTint } from './CanvasLayers'
 
 interface Props {
   onClose: () => void
-  spec: { cols: number; rows: number }
 }
 
 const btn =
@@ -29,10 +28,14 @@ const btn =
 const btnGreen =
   'rounded border border-green-line bg-green-soft px-3 py-1 text-[11px] font-medium text-green transition hover:brightness-95'
 
-export function LayoutPanel({ onClose, spec }: Props) {
+export function LayoutPanel({ onClose }: Props) {
   const layout = useCanvas((s) => s.layout)
   const setLayout = useCanvas((s) => s.setLayout)
   const crops = useCanvas((s) => s.crops)
+  /* 自动布局按**画布**尺寸算，不是窗口尺寸：窗口只是视口，
+     画布比窗口大时要排满整块田，而不是只排看得见的那一块 */
+  const cols = useCanvas((s) => s.project.scenes.crop.cols)
+  const rows = useCanvas((s) => s.project.scenes.crop.rows)
   const budget = useCanvas((s) => s.project.budget)
   const setBudget = useCanvas((s) => s.setBudget)
   const applyGenerated = useCanvas((s) => s.applyGenerated)
@@ -74,8 +77,8 @@ export function LayoutPanel({ onClose, spec }: Props) {
       k: Math.max(1, layout.mates.length),
       kp: layout.kp,
       goal: layout.goal,
-      cols: spec.cols,
-      rows: spec.rows,
+      cols,
+      rows,
       targetMultiplier: multiplier,
       kingLayout: layout.kingLayout,
     })
@@ -100,7 +103,7 @@ export function LayoutPanel({ onClose, spec }: Props) {
       note(r.W === 0 ? '当前画布排不出这片田：把占用格数调大些，或换更大的画布' : `搜索完成 · ${r.ms.toFixed(0)} ms · ${r.W}×${r.H}`, r.W === 0)
     }, 30)
     return () => window.clearTimeout(id)
-  }, [auto, layout, spec.cols, spec.rows, crops, target, isOdd])
+  }, [auto, layout, cols, rows, crops, target, isOdd])
 
   const runGen = () => {
     if (isOdd && layout.mates.length < 1) {

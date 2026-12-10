@@ -5,6 +5,11 @@
  * 为什么不是「按比例缩放」：格子是一株作物，缩一半就变成「半株」了。
  * 玩家拉小窗口只是想少看几列，不是想把田压扁。
  *
+ * 注意：这个函数**本身仍是裁剪语义**，是底层工具。正式版的画布尺寸变化走
+ * `store.resize`，它先用 `contentBounds()` 把目标尺寸顶到「装得下全部内容」，
+ * 所以产品里不会再发生丢弃（方案 B：只增不减 + 内容下界锁定）。
+ * 保留丢弃统计是为了：显式缩画布 / 未来方案 A 的迁移路径仍要能如实报告。
+ *
  * 丢弃必须**有提示**（M3-10 验收）：静默裁掉作物是最让人愤怒的一种 bug——
  * 玩家以为自己误操作了，实际上工具吃掉了他的布局。
  *
@@ -77,6 +82,46 @@ export function resizeScene(scene: Scene, cols: number, rows: number): ReshapeRe
     droppedZones,
     changed: true,
   }
+}
+
+/* ----------------------------------------------------------------------------
+ * 内容下界：画布「再小就会裁掉东西」的那个尺寸
+ *
+ * 方案 B（只增不减 + 内容下界锁定）的唯一依据。窗口只是视口，画布是数据：
+ * 缩窗口时画布最多缩到这里，再小就拒绝 —— 于是 resize 永远不会丢东西。
+ *
+ * 算的是「最后一格非空 +1」，不是「最后一个有作物的格子」：
+ * 玩家手挖的坑位、画的虚线规划框都是他明确放下的内容，同样不能替他扔掉。
+ * 空格不算：右下角一片荒地允许被裁掉，那才是窗口缩小应有的效果。
+ * --------------------------------------------------------------------------*/
+
+export interface CanvasBounds {
+  cols: number
+  rows: number
+}
+
+/** 多个场景共用一套尺寸，所以取并集（作物田与花田任一有内容都要装下） */
+export function contentBounds(...scenes: Scene[]): CanvasBounds {
+  let cols = 0
+  let rows = 0
+
+  for (const s of scenes) {
+    for (let y = 0; y < s.rows; y++) {
+      const base = y * s.cols
+      for (let x = 0; x < s.cols; x++) {
+        const c = s.cells[base + x]
+        if (!c || c.kind === 'empty') continue
+        if (x + 1 > cols) cols = x + 1
+        if (y + 1 > rows) rows = y + 1
+      }
+    }
+    for (const z of s.zones) {
+      if (z.x + z.cols > cols) cols = z.x + z.cols
+      if (z.y + z.rows > rows) rows = z.y + z.rows
+    }
+  }
+
+  return { cols, rows }
 }
 
 /** 虚线框：与新画布求交，能留就截短，完全在外就删 */

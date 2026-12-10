@@ -11,7 +11,7 @@
  * --------------------------------------------------------------------------*/
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { OX, OY, PITCH, type GridSpec } from '@core/gridSpec'
+import { OX, OY, PITCH, gridSize } from '@core/gridSpec'
 import { clampPoint, rectOf, type Point, type Rect } from '@core/selection'
 import { paletteOf } from '@core/cropsLoader'
 import { auditScene } from '@core/audit'
@@ -21,14 +21,15 @@ import { useCanvas } from '@state/canvasStore'
 import { CellLayer, MarqueeBox, OverlayLayer, ZoneLayer } from './CanvasLayers'
 
 interface Props {
-  spec: GridSpec
-  /** 容器尺寸，用来夹住平移量 */
+  /** 视口（容器）尺寸。画布可能比它大，这时靠平移查看 */
+  area: { w: number; h: number }
+  /** 容器尺寸，用来夹住平移量与 tooltip 定位 */
   areaRef: React.RefObject<HTMLDivElement | null>
 }
 
 type DragMode = 'paint' | 'erase' | 'marquee' | 'move' | 'pan' | null
 
-export function CanvasBoard({ spec, areaRef }: Props) {
+export function CanvasBoard({ area, areaRef }: Props) {
   const innerRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ mode: DragMode; start: Point; lastKey: string; panStart: Point; panOrigin: Point } | null>(null)
 
@@ -240,6 +241,12 @@ export function CanvasBoard({ spec, areaRef }: Props) {
   const marqueeRect: Rect | null = marquee
   const dragBad = false
 
+  /* 画布尺寸由**数据**决定，不由窗口决定（方案 B）。窗口缩小时 inner 会保持原尺寸、
+     超出容器，靠中键平移与 Ctrl+滚轮缩放查看 —— 越界那部分不会被裁掉。 */
+  const board = gridSize(scene.cols, scene.rows)
+  const overflows =
+    area.w > 0 && area.h > 0 && (board.width * zoom > area.w - 12 || board.height * zoom > area.h - 12)
+
   return (
     <div
       ref={areaRef}
@@ -256,8 +263,8 @@ export function CanvasBoard({ spec, areaRef }: Props) {
         ref={innerRef}
         className="relative origin-top-left rounded-md border border-line bg-panel shadow-sm select-none"
         style={{
-          width: spec.width,
-          height: spec.height,
+          width: board.width,
+          height: board.height,
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           /* 缩放时边框也跟着缩放会变粗，用 1/zoom 修正描边视觉粗细 */
           outline: 'none',
@@ -293,10 +300,11 @@ export function CanvasBoard({ spec, areaRef }: Props) {
         />
       )}
 
-      {/* 左下角提示：缩放比例与当前位置，缩放后立刻能确认自己在哪 */}
+      {/* 左下角提示：缩放比例与画布尺寸。画布比窗口大时明说怎么查看，
+          否则玩家会以为右下角那几列「丢了」 */}
       <div className="pointer-events-none absolute bottom-2 left-3 text-[10px] text-sub-2">
-        {Math.round(zoom * 100)}% · {scene.cols}×{scene.rows}
-        {zoom !== 1 || pan.x !== 0 || pan.y !== 0 ? ' · 中键拖动平移，Ctrl+滚轮缩放' : ''}
+        {Math.round(zoom * 100)}% · 画布 {scene.cols}×{scene.rows}
+        {overflows ? ' · 画布大于窗口：中键拖动平移，Ctrl+滚轮缩放' : zoom !== 1 || pan.x !== 0 || pan.y !== 0 ? ' · 中键拖动平移，Ctrl+滚轮缩放' : ''}
       </div>
     </div>
   )

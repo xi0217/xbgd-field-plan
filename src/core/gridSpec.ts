@@ -26,6 +26,9 @@ export const MIN_H = 280
 /** 行数下限：画布再小也留 4×4，否则没法操作 */
 export const MIN_COLS = 4
 export const MIN_ROWS = 4
+/** 画布上限：全量渲染 + 存档校验都按这个口径，超过 60×60 既卡又存不下 */
+export const MAX_COLS = 60
+export const MAX_ROWS = 60
 
 export interface GridSpec {
   cols: number
@@ -58,6 +61,15 @@ export function gridSpec(areaW: number, areaH: number): GridSpec {
     width: OX * 2 + cols * PITCH,
     height: OY + rows * PITCH + 6,
   }
+}
+
+/**
+ * 由行列反算网格 DOM 尺寸。
+ * 画布尺寸不再等于窗口尺寸之后（方案 B），inner 的宽高必须由**画布**决定，
+ * 由窗口算出来的 spec 只代表「一屏能放多少格」。
+ */
+export function gridSize(cols: number, rows: number): { width: number; height: number } {
+  return { width: OX * 2 + cols * PITCH, height: OY + rows * PITCH + 6 }
 }
 
 /** 单格左上角坐标（相对网格原点），给绝对定位用 */

@@ -20,7 +20,8 @@ import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'imm
 import builtinData from '../../data/crops.json'
 import { loadCropData, paletteOf, type LayerSource, type LoadResult } from '@core/cropsLoader'
 import { checkDrop, moveRect, rectOf, selectionInfo, zonesAfterMove, type Rect, type Point } from '@core/selection'
-import { reshapeNotice, resizeScene } from '@core/reshape'
+import { contentBounds, reshapeNotice, resizeScene } from '@core/reshape'
+import { MAX_COLS, MAX_ROWS, MIN_COLS, MIN_ROWS } from '@core/gridSpec'
 import { cloneScene, PLAN_LIMIT, readPlans, writePlans, type SavedPlan } from './plans'
 import { plantedCount } from '@core/budget'
 import { DEFAULT_WEIGHTS, WEIGHT_META, type ProbabilityWeights } from '@core/weights'
@@ -351,7 +352,9 @@ export const useCanvas = create<CanvasState>()((set, get) => {
     setMarquee: (r) => set({ marquee: r }),
     setDropPreview: (r) => set({ dropPreview: r }),
     setSelectedZone: (id) => set({ selectedZoneId: id }),
-    setZoom: (z) => set({ zoom: Math.min(2, Math.max(0.5, z)) }),
+    /* 下限 0.2：「适应窗口」在 60×60 画布 + 小窗口时需要缩到 20% 左右，
+       卡在 0.5 就永远看不全。上限 2 不变。 */
+    setZoom: (z) => set({ zoom: Math.min(2, Math.max(0.2, z)) }),
     setPan: (p) => set({ pan: { x: p.x, y: p.y } }),
     showToast: (text, kind = 'info') => set({ toast: { id: ++toastSeq, text, kind } }),
     dismissToast: () => set({ toast: null }),
@@ -543,11 +546,24 @@ export const useCanvas = create<CanvasState>()((set, get) => {
 
     resize: (cols, rows) => {
       const state = get()
-      const crop = resizeScene(state.project.scenes.crop, cols, rows)
-      const flower = resizeScene(state.project.scenes.flower, cols, rows)
-      if (!crop.changed && !flower.changed) return
+      const { crop: curCrop, flower: curFlower } = state.project.scenes
 
-      const notice = reshapeNotice(crop)
+      /* 方案 B：**只增不减 + 内容下界锁定**。
+         窗口只是视口，画布才是数据。目标尺寸先顶到「装得下全部内容」，
+         所以下面的 resizeScene 永远不会丢掉任何一株作物：
+           · 窗口变大 → 画布跟着变大（只是多几列空地，能种更多）；
+           · 窗口变小 → 画布最多缩到内容边界就停住，右下角荒地照旧被裁掉，
+             但作物、坑位、规划框一个都不动。 */
+      const need = contentBounds(curCrop, curFlower)
+      const wantCols = Number.isFinite(cols) ? Math.floor(cols) : curCrop.cols
+      const wantRows = Number.isFinite(rows) ? Math.floor(rows) : curCrop.rows
+      const targetCols = Math.min(MAX_COLS, Math.max(MIN_COLS, wantCols, need.cols))
+      const targetRows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, wantRows, need.rows))
+      if (targetCols === curCrop.cols && targetRows === curCrop.rows) return
+
+      const crop = resizeScene(curCrop, targetCols, targetRows)
+      const flower = resizeScene(curFlower, targetCols, targetRows)
+
       set({
         project: { ...state.project, scenes: { crop: crop.scene, flower: flower.scene } },
         selection: null,
@@ -555,6 +571,10 @@ export const useCanvas = create<CanvasState>()((set, get) => {
         dropPreview: null,
         selectedZoneId: null,
       })
+
+      /* 尺寸已顶到内容边界，dropped 理论上恒为 0。
+         真丢了就是 bug —— 宁可弹提示，也不要静默吃掉玩家的田。 */
+      const notice = reshapeNotice(crop) ?? reshapeNotice(flower)
       if (notice) state.showToast(notice, 'warn')
     },
 
@@ -863,9 +883,12 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       const plan = state.plans.find((p) => p.id === id)
       if (!plan) return
 
-      /* 画布尺寸可能与保存时不同：按当前尺寸裁剪，越界部分丢弃并提示。
-         不恢复方案里的行列数 —— 行列由窗口决定，方案改不了窗口。 */
-      const { cols, rows } = state.project.scenes.crop
+      /* 方案 B：方案自带的画布尺寸**保住**，只扩大不裁剪。
+         在小窗口里载入一张大方案时，画布会变成方案那么大，靠平移看右下，
+         而不是把越界那部分扔掉（那是永久丢数据的来源）。 */
+      const cur = state.project.scenes.crop
+      const cols = Math.max(cur.cols, plan.scenes.crop.cols, plan.scenes.flower.cols)
+      const rows = Math.max(cur.rows, plan.scenes.crop.rows, plan.scenes.flower.rows)
       const cropFit = resizeScene(plan.scenes.crop, cols, rows)
       const flowerFit = resizeScene(plan.scenes.flower, cols, rows)
 
@@ -876,8 +899,11 @@ export const useCanvas = create<CanvasState>()((set, get) => {
       })
       set({ selection: null, marquee: null, dropPreview: null, selectedZoneId: null })
 
-      const notice = reshapeNotice(cropFit)
-      state.showToast(notice ? `已载入「${plan.name}」· ${notice}` : `已载入「${plan.name}」`, notice ? 'warn' : 'info')
+      const grew = cols !== cur.cols || rows !== cur.rows
+      state.showToast(
+        grew ? `已载入「${plan.name}」· 画布扩到 ${cols}×${rows} 以装下整张方案` : `已载入「${plan.name}」`,
+        'info',
+      )
     },
 
     deletePlan: (id) => {

@@ -147,21 +147,37 @@ describe('启动恢复', () => {
     expect(useCanvas.getState().project.scenes.crop.cells[0]).toMatchObject({ kind: 'planted' })
   })
 
-  it('恢复内容并按当前尺寸裁剪：越界部分丢弃，左上保留', async () => {
+  /* 方案 B：窗口只是视口。存档多大就恢复多大，哪怕当前窗口只放得下 8×6。
+     旧行为（按窗口裁剪 + 自动存盘写回）等于永久删除玩家右下角的田。 */
+  it('恢复保留存档画布尺寸：窗口比存档小时也一株不裁', async () => {
     const saved = layoutOf(12, 10) as { project: { scenes: { crop: ReturnType<typeof emptyScene> } } }
     plantAt(saved.project.scenes.crop, 0, 0, 'tomato', 'big')
-    plantAt(saved.project.scenes.crop, 11, 9, 'rice') /* 右下：当前 8×6 放不下 */
+    plantAt(saved.project.scenes.crop, 11, 9, 'rice') /* 右下：8×6 窗口放不下 */
 
     installWindow({ saved })
     resetStore(8, 6)
     expect(await hydrateFromDisk()).toBe('restored')
 
     const crop = useCanvas.getState().project.scenes.crop
-    expect(crop.cols).toBe(8)
-    expect(crop.rows).toBe(6)
+    expect(crop.cols).toBe(12)
+    expect(crop.rows).toBe(10)
     expect(crop.cells[0]).toMatchObject({ kind: 'planted', crop: 'tomato', quality: 'big' })
-    /* 原先 (11,9) 那株在裁剪范围内已不存在 */
-    expect(crop.cells.filter((c) => c.kind === 'planted')).toHaveLength(1)
+    expect(crop.cells[9 * 12 + 11]).toMatchObject({ kind: 'planted', crop: 'rice' })
+    expect(crop.cells.filter((c) => c.kind === 'planted')).toHaveLength(2)
+  })
+
+  it('存档比窗口小 → 扩到窗口尺寸（只加空地，不动内容）', async () => {
+    const saved = layoutOf(6, 4) as { project: { scenes: { crop: ReturnType<typeof emptyScene> } } }
+    plantAt(saved.project.scenes.crop, 5, 3, 'rice')
+
+    installWindow({ saved })
+    resetStore(10, 8)
+    expect(await hydrateFromDisk()).toBe('restored')
+
+    const crop = useCanvas.getState().project.scenes.crop
+    expect(crop.cols).toBe(10)
+    expect(crop.rows).toBe(8)
+    expect(crop.cells[3 * 10 + 5]).toMatchObject({ kind: 'planted', crop: 'rice' })
   })
 
   it('恢复存档：清掉自动布局的空框，保留手画的空框和有作物的框', async () => {

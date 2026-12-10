@@ -1,12 +1,14 @@
 /* ----------------------------------------------------------------------------
  * reshape.test.ts — 窗口尺寸变化重排（M3-10 / M3-11）
  *
- * 最关键的一条：**保留左上、丢弃越界，且丢弃必须能被统计出来**。
- * 静默裁掉作物是最让人愤怒的一种 bug —— 玩家以为自己误操作了。
+ * resizeScene 本身仍是「保留左上、丢弃越界」的底层工具；产品层不再让它丢东西，
+ * 靠的是 contentBounds()（方案 B 的内容下界）。两者各自测清楚：
+ *   · resizeScene：丢弃必须能被统计出来（静默吃作物是最让人愤怒的 bug）
+ *   · contentBounds：装得下所有内容的那个尺寸，算小了就会丢东西
  * --------------------------------------------------------------------------*/
 
 import { describe, expect, it } from 'vitest'
-import { reshapeNotice, reshapeZones, resizeScene } from '../src/core/reshape'
+import { contentBounds, reshapeNotice, reshapeZones, resizeScene } from '../src/core/reshape'
 import { emptyScene, plantAt, zone } from './helpers'
 
 describe('重排', () => {
@@ -56,6 +58,57 @@ describe('重排', () => {
     plantAt(s, 2, 2, 'corn', 'big')
     const r = resizeScene(s, 5, 5)
     expect(r.scene.cells[2 * 5 + 2]).toMatchObject({ crop: 'corn', quality: 'big' })
+  })
+})
+
+describe('内容下界（方案 B：只增不减）', () => {
+  it('空画布 → 下界为 0，交给 MIN 尺寸兜底', () => {
+    const s = emptyScene(8, 6)
+    expect(contentBounds(s)).toEqual({ cols: 0, rows: 0 })
+  })
+
+  it('右下角一格作物 → 下界正好到那一格，不是整张画布', () => {
+    const s = emptyScene(8, 6)
+    plantAt(s, 7, 5, 'tomato')
+    expect(contentBounds(s)).toEqual({ cols: 8, rows: 6 })
+
+    const s2 = emptyScene(8, 6)
+    plantAt(s2, 2, 1, 'tomato')
+    expect(contentBounds(s2)).toEqual({ cols: 3, rows: 2 })
+  })
+
+  it('坑位也算内容', () => {
+    const s = emptyScene(8, 6)
+    s.cells[4 * 8 + 5] = { kind: 'pit' }
+    expect(contentBounds(s)).toEqual({ cols: 6, rows: 5 })
+  })
+
+  it('虚线规划框算内容，且按框的右下角算', () => {
+    const s = emptyScene(10, 10)
+    s.zones = [zone('a', 6, 7, 3, 2)]
+    expect(contentBounds(s)).toEqual({ cols: 9, rows: 9 })
+  })
+
+  it('作物田与花田取并集（两者共用一套尺寸）', () => {
+    const crop = emptyScene(8, 6)
+    plantAt(crop, 1, 1, 'tomato')
+    const flower = emptyScene(8, 6)
+    plantAt(flower, 5, 3, 'rose')
+
+    expect(contentBounds(crop, flower)).toEqual({ cols: 6, rows: 4 })
+  })
+
+  it('下界尺寸重排后一株都不丢（这就是不裁剪的充要条件）', () => {
+    const s = emptyScene(9, 7)
+    plantAt(s, 8, 6, 'corn')
+    s.zones = [zone('a', 5, 5, 4, 2)]
+    const b = contentBounds(s)
+
+    const r = resizeScene(s, b.cols, b.rows)
+    expect(r.droppedCells).toBe(0)
+    expect(r.droppedZones).toBe(0)
+    expect(r.scene.cells[b.rows * b.cols - 1]).toMatchObject({ kind: 'planted' })
+    expect(r.scene.zones).toHaveLength(1)
   })
 })
 

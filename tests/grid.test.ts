@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CELL, MIN_COLS, MIN_H, MIN_ROWS, MIN_W, OX, OY, PITCH, cellOrigin, gridSpec } from '@core/gridSpec'
+import { CELL, MIN_COLS, MIN_H, MIN_ROWS, MIN_W, OX, OY, PITCH, cellOrigin, gridSize, gridSpec } from '@core/gridSpec'
 
 /* 基准数来自原型 `界面原型.html` 的 gridSpec()：
  *   cols = floor((wrapW - 28 - OX*2) / PITCH)
@@ -50,5 +50,22 @@ describe('gridSpec', () => {
   it('格子尺寸常量没被改（44 / 48）', () => {
     expect(CELL).toBe(44)
     expect(PITCH).toBe(48)
+  })
+})
+
+/* 方案 B 之后画布 DOM 尺寸由**画布行列**决定，不由窗口决定。
+   gridSize 必须与 gridSpec 用同一套常量，否则「窗口尺寸算出来的格子」
+   和「画布实际渲染的格子」会错位，点击全部落错格。 */
+describe('gridSize', () => {
+  it('与 gridSpec 同一套公式', () => {
+    const s = gridSpec(1044, 728)
+    expect(gridSize(s.cols, s.rows)).toEqual({ width: s.width, height: s.height })
+  })
+
+  it('行列增加时尺寸单调增加', () => {
+    const a = gridSize(10, 8)
+    const b = gridSize(12, 9)
+    expect(b.width).toBeGreaterThan(a.width)
+    expect(b.height).toBeGreaterThan(a.height)
   })
 })

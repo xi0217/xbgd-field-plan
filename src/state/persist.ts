@@ -6,8 +6,11 @@
  * 1. **没有「保存」按钮。** 700ms 静默落盘已经覆盖了手动保存的全部场景，
  *    再加一个按钮只会和「另存为方案」语义打架（M4-10 的注记）。
  *
- * 2. **恢复只恢复内容，不恢复画布尺寸。** 行列由窗口决定（方案 4.x），
- *    存档里的 cols/rows 只作为裁剪依据。否则在小窗口打开大画布会溢出到看不见。
+ * 2. **恢复要连画布尺寸一起恢复，绝不按窗口裁剪。** 早期版本把「行列由窗口决定」
+ *    写成了设计约束，于是小窗口打开大存档会裁掉右下角，裁剪结果又被自动存盘写回，
+ *    等于永久删除玩家的田。现在窗口只是视口：存档多大就恢复多大，窗口再小也靠
+ *    平移/缩放查看（方案 B：只增不减 + 内容下界锁定）。这里只在存档**比窗口小**
+ *    时按窗口尺寸扩一下，扩大不会丢内容。
  *
  * 3. **恢复前不许存盘。** 启动时 App 会先按窗口重排一次，那一瞬间的 project
  *    是「空画布 + 窗口尺寸」。如果自动保存先跑，就会把玩家的存档覆盖成空白。
@@ -178,7 +181,7 @@ function pruneGeneratedZones(scene: Scene): Scene {
 }
 
 /**
- * 从 userData 读回存档并按**当前**画布尺寸裁剪。
+ * 从 userData 读回存档。**按存档自己的尺寸恢复，不裁剪**（见文件头第 2 条）。
  * 由 App 在首次尺寸确定之后调用一次。
  */
 export async function hydrateFromDisk(): Promise<HydrateResult> {
@@ -204,10 +207,12 @@ export async function hydrateFromDisk(): Promise<HydrateResult> {
   }
 
   const st = useCanvas.getState()
-  const { cols, rows } = st.project.scenes.crop
+  const cur = st.project.scenes.crop
 
-  /* 尺寸不同的部分丢掉而不是崩：行列由窗口决定，
-     在小窗打开大画布必须裁，否则内容溢出到看不见的地方 */
+  /* 只往大了取：存档比窗口大 → 保留存档尺寸（越界靠平移查看）；
+     存档比窗口小 → 扩到窗口尺寸，多出来的只是空地，不碰内容。 */
+  const cols = Math.max(cur.cols, raw.project.scenes.crop.cols)
+  const rows = Math.max(cur.rows, raw.project.scenes.crop.rows)
   const crop = resizeScene(raw.project.scenes.crop, cols, rows)
   const flower = resizeScene(raw.project.scenes.flower, cols, rows)
 

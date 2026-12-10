@@ -15,8 +15,9 @@ import { ToastHost } from '@components/ToastHost'
  * App 只做四件事：量尺寸、算行列、绑快捷键、拼布局。
  * 所有编辑动作都在 canvasStore 里，所有渲染都在 components 里 —— 这里不留业务逻辑。
  *
- * 尺寸变化 → resize 是**破坏性**的（保留左上、丢弃越界），所以必须有提示；
- * 提示在 store.resize 里发 toast，这里不重复。
+ * 尺寸变化 → gridSpec 给出的是「一屏能放多少格」，不是画布尺寸。
+ * 真正的画布尺寸由 store.resize 决定，并且**只增不减**（方案 B）：
+ * 目标尺寸会被顶到「装得下全部内容」，所以缩窗口永远不会裁掉作物。
  * ==========================================================================*/
 
 const DEBOUNCE_MS = 160
@@ -83,7 +84,8 @@ export default function App() {
     void loadCropOverrides()
   }, [])
 
-  /* 尺寸定下来才重排：area 还是 0 时不算，避免先排成 6×4 再跳到 20×13 */
+  /* 尺寸定下来才重排：area 还是 0 时不算，避免先排成 6×4 再跳到 20×13。
+     这里传的是「窗口能放多少格」，store.resize 负责把它顶到内容边界之上 */
   useEffect(() => {
     if (area.w === 0 || area.h === 0) return
     useCanvas.getState().resize(spec.cols, spec.rows)
@@ -182,11 +184,11 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-ink">
-      <TopBar spec={spec} />
+      <TopBar area={area} />
       <div className="flex min-h-0 flex-1">
         <SidePanel />
         <main className="flex min-w-0 flex-1 flex-col">
-          <CanvasBoard spec={spec} areaRef={wrapRef} />
+          <CanvasBoard area={area} areaRef={wrapRef} />
           <StatusBar hint={hint} />
         </main>
         <ScorePanel />
