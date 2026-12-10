@@ -2,13 +2,15 @@
  * ScorePanel.tsx — 右栏：评分、果王窗口、违规、变异株、参数校准（M4）
  *
  * 这个面板承担一件事：**让玩家看完就知道下一步改哪里**。
- * 所以分成五段，每段都可单独行动（点一条违规就定位，点一个窗口就高亮）：
+ * 所以分成四段，违规条目可点击定位：
  *
  *   1. 前提与免责 —— 永远在最上面，不能被滚动藏掉
  *   2. 四项指标 + 耕地预算（三级状态）
- *   3. 果王候选窗口（含冲突与「会吃掉几株普通苗」）
- *   4. 体检（违规格，点击定位）
- *   5. 变异株（M4-11）+ 参数校准（M4-7）
+ *   3. 体检（违规格，点击定位）
+ *   4. 变异株（M4-11）+ 参数校准（M4-7）
+ *
+ * 「果王候选窗口」逐条列表已于 2026-12-10 按用户要求移除（条目太多刷屏）；
+ * 四项指标里的窗口数与冲突数仍保留，扣分和判定逻辑一点没动。
  *
  * 所有数字来自 `auditScene` 的同一份快照；这里不自己算概率，
  * 否则面板和 tooltip 迟早给出两个不同的百分比（M4-2 的教训）。
@@ -17,7 +19,6 @@
 import { useMemo, useState } from 'react'
 import { auditScene } from '@core/audit'
 import { clampDraftInt, parseDraftInt } from '@core/numberInput'
-import { kingWindowIndices } from '@core/king'
 import { BUDGET_NEAR_RATIO } from '@core/budget'
 import {
   calibrateBigCap,
@@ -30,7 +31,7 @@ import {
   type ProbabilityWeights,
 } from '@core/weights'
 import { useCanvas } from '@state/canvasStore'
-import type { KingWindow, Violation } from '@core/types'
+import type { Violation } from '@core/types'
 
 /** 概率统一的小数位。0.1% 的精度够用，再多是假精确 */
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`
@@ -71,16 +72,6 @@ export function ScorePanel() {
   )
 
   const { score, violations, budget, variants, conflicts, channelIssues } = audit
-
-  /* 冲突窗口涉及的下标，列表里要打标 */
-  const conflictIdx = useMemo(() => {
-    const set = new Set<number>()
-    for (const [a, b] of conflicts) {
-      set.add(a)
-      set.add(b)
-    }
-    return set
-  }, [conflicts])
 
   /* 未开垦 = 空格（坑位算已开垦，因为它已经被挖过了） */
   const unopened = useMemo(() => {
@@ -218,39 +209,7 @@ export function ScorePanel() {
           )}
         </div>
 
-        {/* ---------------- 3. 果王候选窗口 ---------------- */}
-        {sceneId === 'crop' && (
-          <div className="rounded-md border border-line bg-bg/40 p-2">
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10.5px] font-medium text-sub">果王候选窗口（{score.kingWindows.length}）</span>
-              {conflicts.length > 0 && <span className="text-[9.5px] text-red">{conflicts.length} 对抢格子</span>}
-            </div>
-
-            {score.kingWindows.length === 0 ? (
-              <div className="mt-1 text-[10px] leading-relaxed text-sub-2">
-                还没有成形的窗口。一个 2×2 里要同时有<b>成熟的丰硕与奇异</b>、且四格同品种。
-              </div>
-            ) : (
-              <div className="mt-1 space-y-0.5">
-                {score.kingWindows.map((w, k) => (
-                  <KingRow
-                    key={`${w.x}-${w.y}`}
-                    w={w}
-                    index={k}
-                    conflict={conflictIdx.has(k)}
-                    nameOf={(id) => cropsData.byId.get(id)?.name ?? id}
-                    onFocus={() => focusCells(kingWindowIndices(scene, w))}
-                  />
-                ))}
-                <div className="pt-0.5 text-[9.5px] leading-relaxed text-sub-2">
-                  「吃掉 N 株」不是错误：三排布局里每个窗口都会跨到普通带，收完补种即可
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ---------------- 4. 体检：违规格 ---------------- */}
+        {/* ---------------- 3. 体检：违规格 ---------------- */}
         <div className={`rounded-md border p-2 ${errors > 0 ? 'border-red bg-red-soft/60' : 'border-line bg-bg/40'}`}>
           <div className="flex items-baseline justify-between">
             <span className="text-[10.5px] font-medium text-sub">体检</span>
@@ -299,7 +258,7 @@ export function ScorePanel() {
           )}
         </div>
 
-        {/* ---------------- 5. 变异株（M4-11） ---------------- */}
+        {/* ---------------- 4. 变异株（M4-11） ---------------- */}
         {sceneId === 'crop' && (
           <div className="rounded-md border border-line bg-bg/40 p-2">
             <div className="flex items-baseline justify-between">
@@ -353,7 +312,7 @@ export function ScorePanel() {
           </div>
         )}
 
-        {/* ---------------- 6. 参数校准（M4-7） ---------------- */}
+        {/* ---------------- 5. 参数校准（M4-7） ---------------- */}
         <div className="rounded-md border border-line bg-bg/40">
           <button
             className="flex w-full items-center justify-between px-2 py-1.5 text-left"
@@ -396,43 +355,6 @@ function Metric({ label, value, sub, tone }: {
 
 function Tag({ cls, children }: { cls: string; children: React.ReactNode }) {
   return <span className={`rounded-full px-1.5 py-0.5 ${cls}`}>{children}</span>
-}
-
-function KingRow({ w, index, conflict, nameOf, onFocus }: {
-  w: KingWindow
-  index: number
-  conflict: boolean
-  nameOf: (id: string) => string
-  onFocus: () => void
-}) {
-  return (
-    <button
-      className={`flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[10px] hover:bg-line/30 ${
-        conflict ? 'text-red' : 'text-sub'
-      }`}
-      onClick={onFocus}
-      title="点击定位到这 4 格"
-    >
-      <span className="shrink-0 text-sub-2">#{index + 1}</span>
-      <span className="shrink-0">
-        ({w.x},{w.y})
-      </span>
-      <span className="min-w-0 flex-1 truncate">{nameOf(w.crop)}</span>
-      <span className="shrink-0 text-[#96700f]">丰{w.big.length}</span>
-      <span className="shrink-0 text-purple">异{w.odd.length}</span>
-      {w.wasted.length > 0 && (
-        <span className="shrink-0 text-sub-2" title={`成型时会一起吸收 ${w.wasted.length} 株普通苗`}>
-          吃{w.wasted.length}
-        </span>
-      )}
-      {w.triggers.length === 0 && (
-        <span className="shrink-0 text-amber" title="附近没有普通同类成熟株，暂不触发">
-          无源
-        </span>
-      )}
-      {conflict && <span className="shrink-0 font-medium">抢</span>}
-    </button>
-  )
 }
 
 function ViolationRow({ v, onClick }: { v: Violation; onClick: () => void }) {
