@@ -32,7 +32,7 @@
 | 项目 | 说明 |
 |---|---|
 | 下载地址 | [Releases · 最新版](https://github.com/xi0217/xbgd-field-plan/releases/latest) |
-| 发布包 | `星布谷地布局规划器-0.1.0-win.zip`，约 147 MB。**目前只提供这一个 zip，没有单独的单文件 exe** |
+| 发布包 | `xbgd-field-plan-0.1.0-win.zip`，约 147 MB。**目前只提供这一个 zip，没有单独的单文件 exe** |
 | 系统要求 | Windows 10 / 11（64 位） |
 | 怎么装 | 不用装。解压到任意目录，双击里面的 `星布谷地布局规划器.exe` 即可 |
 | 要不要联网 | 不要。程序不联网、不上传任何内容，数据全部留在本机 |
@@ -43,7 +43,7 @@
 
 ## 二、快速开始
 
-1. 到上面的 [Releases 页面](https://github.com/xi0217/xbgd-field-plan/releases/latest) 下载 `星布谷地布局规划器-0.1.0-win.zip`，解压后双击 `星布谷地布局规划器.exe`。
+1. 到上面的 [Releases 页面](https://github.com/xi0217/xbgd-field-plan/releases/latest) 下载 `xbgd-field-plan-0.1.0-win.zip`，解压后双击 `星布谷地布局规划器.exe`。
 2. 左栏选一个品种，用画笔在画布上点格或按住拖动即可种下；右栏同步显示体检结果。
 3. 想省事就直接点顶栏「自动布局」，选好目标和占用格数，「生成布局 → 应用到画布」。不满意按 `Ctrl+Z` 退回。
 
