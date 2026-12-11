@@ -7,7 +7,10 @@ release/
 # 中间产物同样不入库
 release-cn/
 release-final/
+release-deliver/
 release*.tmp/
+# 「交付」目录：给用户/玩家的最终分发物（exe + zip，约 250 MB），二进制不入库
+交付/
 # build/ 里放的是 electron-builder 的应用图标（icon.ico / icon.png），属项目资产要入库，
 # 整目录忽略会导致换机打包没图标。打包产物在 release/，已被上面那行挡住。
 *.tsbuildinfo
